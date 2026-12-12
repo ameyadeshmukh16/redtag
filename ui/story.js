@@ -1647,9 +1647,14 @@
       '</span>' +
       '</button>';
 
+    const recordedVersion = story && story.scan && story.scan.engine_version;
     const engineText = online
       ? '<span class="rt-engine-label">Live on Medusa v' + esc(version) + '</span>'
-      : '<span class="rt-engine-label is-offline">Medusa offline</span>';
+      : story && story.readonly
+        ? '<span class="rt-engine-label is-offline">Recorded run' +
+          (recordedVersion ? ' · Medusa v' + esc(recordedVersion) : '') +
+          '</span>'
+        : '<span class="rt-engine-label is-offline">Medusa offline</span>';
 
     return (
       '<header class="rt-topbar">' +
