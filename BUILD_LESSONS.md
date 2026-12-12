@@ -54,6 +54,13 @@ Append during the build. Entry format:
 - Design: the config hash maps product ids to `{product:handle}`, so the declared scenario and the live export hash identically. Comparing them detects engine drift before a scan.
 - Reuse next hackathon: write the reference evaluator early and test it against recorded engine receipts. It serves intent, probes, regression dry-runs and the future Z3 model.
 
+### 2026-12-12 night | L1 step 8
+- What broke: the first live fix draft failed with "no JSON object in reply". OpenRouter free routing served a reasoning model (`nemotron-3-nano-omni-…-reasoning:free`), which spent all 1,500 max_tokens on hidden reasoning (finish_reason=length, empty content).
+- Fix: default `max_tokens` is now 4000; OpenRouter gets `reasoning: {effort: low, exclude: true}`; empty content raises a retryable `EmptyReply` instead of a JSON parse error.
+- Observation: two free models proposed different thresholds (2000, 2500). Both pass the 3 declared known-good baskets, but 2500 over-restricts an undeclared basket (4 lotions). Known-good baskets alone are a thin net, so re-check every basket in bounds after a fix.
+- Time lost: ~10 min
+- Reuse next hackathon: log `finish_reason` and reasoning token counts for every LLM call. Free routing changes the model under you.
+
 ## Retrospective (fill at the end)
 - What we would do differently:
 - Registry concepts used:

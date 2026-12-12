@@ -41,6 +41,10 @@ class LLMUnavailable(RuntimeError):
     """No key configured or the provider failed; callers must degrade gracefully."""
 
 
+class EmptyReply(LLMUnavailable):
+    """The model returned no content (e.g. a reasoning model spent the token budget). Retryable."""
+
+
 @dataclass
 class LLMCall:
     provider: str
@@ -87,7 +91,8 @@ class LLMClient:
     def _http(self) -> httpx.Client:
         return httpx.Client(timeout=self.timeout_s, transport=self.transport)
 
-    def complete(self, system: str, user: str, max_tokens: int = 1500) -> str:
+    def complete(self, system: str, user: str, max_tokens: int | None = None) -> str:
+        max_tokens = max_tokens or int(os.environ.get("LLM_MAX_TOKENS", "4000"))
         if not self.available:
             raise LLMUnavailable(f"LLM_API_KEY is not set for provider {self.provider}")
         t0 = time.monotonic()
@@ -122,6 +127,8 @@ class LLMClient:
             if self.fallbacks:
                 body["models"] = [self.model, *self.fallbacks]  # OpenRouter model fallback routing
             body["usage"] = {"include": True}
+            # free routing can land on a reasoning model; keep its hidden reasoning short so the answer fits
+            body["reasoning"] = {"effort": os.environ.get("LLM_REASONING_EFFORT", "low"), "exclude": True}
             headers["X-Title"] = "RedTag"
         with self._http() as c:
             r = c.post(f"{self.base_url}/chat/completions", json=body, headers=headers)
@@ -130,7 +137,10 @@ class LLMClient:
         data = r.json()
         if "error" in data:
             raise LLMUnavailable(f"{self.provider} error: {data['error']}")
-        text = data["choices"][0]["message"].get("content") or ""
+        choice = data["choices"][0]
+        text = choice["message"].get("content") or ""
+        if not text.strip():
+            raise EmptyReply(f"empty content from {data.get('model')} (finish_reason={choice.get('finish_reason')})")
         return text, data.get("usage") or {}, data.get("model", self.model)
 
     def _anthropic(self, system: str, user: str, max_tokens: int):
@@ -159,7 +169,11 @@ class LLMClient:
         )
         prompt, last_err = user, None
         for _ in range(retries + 1):
-            raw = self.complete(sys_msg, prompt)
+            try:
+                raw = self.complete(sys_msg, prompt)
+            except EmptyReply as e:
+                last_err = e
+                continue
             try:
                 return schema.model_validate(extract_json(raw))
             except (ValueError, ValidationError) as e:
