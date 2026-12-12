@@ -57,9 +57,10 @@ def test_decision_and_apply_gate(client):
                                                 "status": "inactive"}]})
     xid = save_draft(m.store, sid, FixDraft(finding_id="f1", changeset=cs))
     assert c.post(f"/api/fixes/{xid}/apply").status_code == 400  # not approved
-    assert c.post(f"/api/fixes/{xid}/decision", json={"decision": "approve", "by": ""}).status_code == 400
-    r = c.post(f"/api/fixes/{xid}/decision", json={"decision": "approve", "by": "Ameya"})
-    assert r.status_code == 200 and r.json()["fix"]["status"] == "approved"
+    # read-only: a visitor cannot change the recorded run
+    assert c.post(f"/api/fixes/{xid}/decision", json={"decision": "approve", "by": "Ameya"}).status_code == 503
+    from redtag.fix.approve import decide
+    decide(m.store, xid, "approve", "Ameya")
     assert c.post(f"/api/fixes/{xid}/apply").status_code == 503  # read-only: engine not connected
 
 

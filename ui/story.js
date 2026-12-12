@@ -1675,7 +1675,18 @@
   function renderNoticeBars(story, liveState) {
     const bars = [];
     const offline = story && (story.engine && story.engine.online === false || story.readonly === true);
-    if (offline) {
+    if (story && story.readonly === true) {
+      bars.push(
+        '<div class="rt-banner is-offline" role="status">' +
+          '<div class="rt-banner-main">' +
+          ICONS.warn +
+          '<div><strong>Recorded run.</strong> The live store engine is switched off to save hosting credit. Every number here was produced by Medusa' +
+          (story.scan && story.scan.engine_version ? ' v' + esc(story.scan.engine_version) : '') +
+          ' during the recorded run; use the steps above to walk through it.</div>' +
+          '</div>' +
+          '</div>'
+      );
+    } else if (offline) {
       bars.push(
         '<div class="rt-banner is-offline" role="status">' +
           '<div class="rt-banner-main">' +

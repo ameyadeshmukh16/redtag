@@ -266,6 +266,8 @@ def get_fix(xid: str):
 
 @app.post("/api/fixes/{xid}/decision")
 def decide_fix(xid: str, d: Decision):
+    if READONLY:
+        raise HTTPException(503, "read-only deployment: showing a recorded run")
     try:
         return {"fix": decide(store, xid, d.decision, d.by, d.note)}
     except ApprovalError as e:

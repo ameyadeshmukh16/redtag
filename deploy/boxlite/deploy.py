@@ -4,6 +4,8 @@ Runs inside the local SDK image (the boxlite SDK has no Windows wheel):
   docker build -t redtag-boxctl -f deploy/boxlite/Dockerfile.ctl deploy/boxlite
   docker run --rm -v <repo>:/w redtag-boxctl python deploy/boxlite/deploy.py up [--sha <commit>]
   ... deploy.py status | stop <box> | start
+  ... deploy.py readonly [--no-record]   after the deadline: record a clean run, app read-only, engine box stopped
+  ... deploy.py live                     undo readonly
 
 Both boxes git-clone the public repo at a pinned commit, so no files are copied in (copy_in corrupts files, S6).
 Secrets: the OpenRouter key is a BoxLite Secret (injected into HTTPS headers by the host proxy, never inside the
@@ -161,10 +163,7 @@ async def up(sha: str):
     app, _ = await get_or_create(rt, APP, image="python:3.12-slim", cpus=1, memory_mib=1024, env=app_env,
                                  secrets=secret_list)
     await sh(app, clone_cmd(sha))
-    # Non-secret runtime settings live in a file the start script exports, so they change on redeploy
-    # (box env is fixed when the box is created, and recreating it would change the public URL).
-    runtime_env = "".join(f"{k}={ENV[k]}\n" for k in RUNTIME_KEYS if ENV.get(k))
-    await sh(app, f"echo {base64.b64encode(runtime_env.encode()).decode()} | base64 -d > /srv/runtime.env && cut -d= -f1 /srv/runtime.env")
+    await write_runtime_env(app, medusa_url, readonly=False)
     await sh_long(app, "sh /srv/redtag/deploy/boxlite/redtag_box.sh setup", "SETUP_DONE", "/srv/setup.log", 900)
     await sh_long(app, "sh /srv/redtag/deploy/boxlite/redtag_box.sh seed", "SEED_DONE", "/srv/seedrun.log", 600)
     await sh_long(app, "sh /srv/redtag/deploy/boxlite/redtag_box.sh start", "START_DONE", "/srv/start.log", 120)
@@ -173,6 +172,90 @@ async def up(sha: str):
     state.update(app_url=app_url, deployed_in_s=round(time.monotonic() - t0), deployed_at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
     OUT.write_text(json.dumps(state, indent=2))
     print(json.dumps(state, indent=2))
+
+
+async def write_runtime_env(app, medusa_url: str, readonly: bool) -> None:
+    """Non-secret runtime settings, exported by redtag_box.sh start. Box env is fixed at creation and recreating
+    the box would change its public URL, so anything that can change (LLM chain, engine URL, read-only) goes here."""
+    lines = [f"{k}={ENV[k]}" for k in RUNTIME_KEYS if ENV.get(k)] + [f"MEDUSA_BACKEND_URL={medusa_url}"]
+    if readonly:
+        lines.append("REDTAG_READONLY=1")
+    text = "\n".join(lines) + "\n"
+    await sh(app, f"echo {base64.b64encode(text.encode()).decode()} | base64 -d > /srv/runtime.env && cut -d= -f1 /srv/runtime.env | tr '\\n' ' '")
+
+
+async def record_run(app_url: str) -> dict:
+    """One clean end-to-end run on the live engine, so the read-only site shows a complete story:
+    reset -> scan -> AI draft (ready-made threshold change if the AI is unavailable) -> approve -> prove."""
+    async with httpx.AsyncClient(base_url=app_url, timeout=180) as c:
+        async def job(path, body=None):
+            r = await c.post(path, json=body)
+            r.raise_for_status()
+            jid = r.json()["job_id"]
+            while True:
+                j = (await c.get(f"/api/jobs/{jid}")).json()
+                if j["status"] != "running":
+                    return j
+                await asyncio.sleep(1)
+
+        assert (await job("/api/engine/reset"))["status"] == "done"
+        scan = await job("/api/scans")
+        assert scan["status"] == "done", scan["error"]
+        f = (await c.get("/api/story")).json()["scan"]["findings"][0]
+        d = await job(f"/api/findings/{f['id']}/fixes", {"mode": "llm"})
+        if d["status"] == "done":
+            fix_id, source = d["result"]["fix_id"], "ai"
+        else:
+            cs = {"changes": [{"op": "update_promotion_rule", "promotion": f["unexpected_promotions"][0],
+                               "attribute": "subtotal", "new_values": ["2000"]}],
+                  "explanation": "Raise the threshold so a basket that only spends ₹1,000 after the free item no longer qualifies."}
+            fix_id, source = (await c.post(f"/api/findings/{f['id']}/fixes", json={"mode": "manual", "changeset": cs})).json()["fix"]["id"], "ready-made"
+        (await c.post(f"/api/fixes/{fix_id}/decision", json={"decision": "approve", "by": "RedTag demo"})).raise_for_status()
+        a = await job(f"/api/fixes/{fix_id}/apply")
+        out = {"scan_id": scan["result"]["scan_id"], "fix_id": fix_id, "fix_source": source, "fix_status": a["result"]["status"]}
+        print("  recorded run:", out)
+        return out
+
+
+async def readonly_mode(record: bool = True):
+    """After the deadline: keep the app box serving the last recorded run, stop the engine box (≈ $0.08/h saved)."""
+    rt = runtime()
+    state = json.loads(OUT.read_text())
+    if record:
+        state["recorded_run"] = await record_run(state["app_url"])
+    app = await rt.get(APP)
+    await write_runtime_env(app, state["medusa_url"], readonly=True)
+    await sh_long(app, "sh /srv/redtag/deploy/boxlite/redtag_box.sh start", "START_DONE", "/srv/start.log", 120)
+    await (await rt.get(ENGINE)).stop()
+    print(f"[{ENGINE}]", (await rt.get_info(ENGINE)).state.status)
+    async with httpx.AsyncClient(base_url=state["app_url"], timeout=60) as c:
+        s = (await c.get("/api/story")).json()
+        blocked = (await c.post("/api/scans")).status_code
+    print(f"[{APP}] readonly={s['readonly']} engine_online={s['engine']['online']} scan={s['scan'] and s['scan']['id']} "
+          f"POST /api/scans -> {blocked}")
+    state.update(mode="readonly", mode_changed_at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+    OUT.write_text(json.dumps(state, indent=2))
+
+
+async def live_mode():
+    """Undo readonly: start the engine box and Medusa, point the app at the engine's current URL, leave read-only."""
+    rt = runtime()
+    state = json.loads(OUT.read_text())
+    eng = await rt.get(ENGINE)
+    if not (await rt.get_info(ENGINE)).state.running:
+        await eng.start()
+    await sh_long(eng, "sh /srv/redtag/deploy/boxlite/medusa_box.sh start", "START_DONE", "/srv/start.log", 400)
+    medusa_url = await tunnel(eng, 9000)
+    print(f"[{ENGINE}] {medusa_url} -> /health {await wait_url(medusa_url, '/health')}"
+          + ("" if medusa_url == state["medusa_url"] else " (URL changed after restart)"))
+    app = await rt.get(APP)
+    await write_runtime_env(app, medusa_url, readonly=False)
+    await sh_long(app, "sh /srv/redtag/deploy/boxlite/redtag_box.sh start", "START_DONE", "/srv/start.log", 120)
+    async with httpx.AsyncClient(base_url=state["app_url"], timeout=60) as c:
+        e = (await c.get("/api/story")).json()["engine"]
+    print(f"[{APP}] engine_online={e['online']} matches_declared={e.get('matches_declared')}")
+    state.update(medusa_url=medusa_url, mode="live", mode_changed_at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+    OUT.write_text(json.dumps(state, indent=2))
 
 
 async def status():
@@ -199,9 +282,10 @@ async def start_all():
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["up", "status", "stop", "start"])
+    ap.add_argument("cmd", choices=["up", "status", "stop", "start", "readonly", "live"])
     ap.add_argument("name", nargs="?")
     ap.add_argument("--sha")
+    ap.add_argument("--no-record", action="store_true", help="readonly: keep the current last run instead of recording a fresh one")
     a = ap.parse_args()
     if a.cmd == "up":
         sha = a.sha or subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
@@ -210,5 +294,9 @@ if __name__ == "__main__":
         asyncio.run(status())
     elif a.cmd == "stop":
         asyncio.run(stop(a.name))
+    elif a.cmd == "readonly":
+        asyncio.run(readonly_mode(record=not a.no_record))
+    elif a.cmd == "live":
+        asyncio.run(live_mode())
     else:
         asyncio.run(start_all())
