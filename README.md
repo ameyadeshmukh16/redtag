@@ -8,6 +8,17 @@ RedTag is an independent promotion assurance layer. It searches systematically f
 
 Built for Agent Stack 48 (Track 01, Specialized AI Agents).
 
+## Run locally
+```bash
+docker compose up -d postgres                       # Postgres for Medusa
+cd engine/medusa/app/apps/backend && npx medusa develop   # Medusa v2.23.2 on :9000
+python -m venv .venv && .venv/Scripts/pip install -e ".[dev]"
+cp .env.example .env                                # fill in Medusa admin + OpenRouter key
+python engine/medusa/seed/seed.py                   # region, catalogue, promotions via the admin API
+uvicorn redtag.api.main:app --port 8080             # UI at http://localhost:8080
+```
+CLI: `python -m redtag.scan` runs a scan; `python -m redtag.report latest` writes the bounded verification report.
+
 ## Status
 Work in progress. See [STATUS.md](STATUS.md) for spike results and [BUILD_LESSONS.md](BUILD_LESSONS.md) for build notes.
 
