@@ -1,7 +1,17 @@
 # STATUS
 
 **Pinned engine:** Medusa v2 **2.23.2** (all `@medusajs/*` packages pinned to 2.23.2 in `engine/medusa/app/apps/backend/package.json`), Postgres 16 (docker compose), Node 24.18, no Redis (in-memory modules).
-**Current layer:** L1 vertical slice. Steps 1–12 done; 52 tests green (incl. live Medusa). UI: `uvicorn redtag.api.main:app --port 8080`. Run a scan with `python -m redtag.scan`.
+**Current layer:** L2 depth (L1 approved by Ameya 13 Dec after a live click-through). 75 tests green (incl. live Medusa). UI: `uvicorn redtag.api.main:app --port 8080`. Run a scan with `python -m redtag.scan`.
+
+## L2 progress
+| Step | Status | Notes |
+|---|---|---|
+| 1 Z3 model | **done** | `redtag/search/z3_model.py`: the modelled subset as exact rational arithmetic over symbolic quantities within the bounds (buy-get with a single target SKU, same or disjoint buy set; standard item fixed/percentage; order fixed/percentage; cart-total and currency rules; learned threshold basis; exact rounding only, anything else `unsupported`). Queries `min_contribution` (ties: fewest units) and `below_floor`. `redtag/search/solve.py` runs them on the live engine config and replays each witness on the engine. Tests: the encoding equals the reference evaluator on every basket in bounds for 6 cases (worked example and ₹2,000 fix, both semantics, plus a 2-SKU scenario with 4 promotion types and a liability), and the Z3 optimum equals brute force. Live scan `scan_20261212T222140_b36472`: Z3 (0.03 s) returns 3 lotions as the minimum-contribution basket (model 700 / −50); **Medusa replay agrees** (700, same discounts, −50). After the ₹2,000 fix the model has no below-floor basket (unit test) |
+| 2 Exhaustive-within-bounds claim | next | |
+| 3 Sampled agreement | todo | |
+| 4 In-flight test | todo | wording gated by Ameya |
+| 5 LLM attack hypotheses | todo | |
+| 6 Coverage matrix | todo | |
 
 ## L1 progress
 | Step | Status | Notes |

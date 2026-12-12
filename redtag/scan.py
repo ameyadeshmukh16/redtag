@@ -16,6 +16,7 @@ from redtag.execute.runner import make_runner
 from redtag.model.rules import Scenario
 from redtag.probe.semantics import run_probes
 from redtag.search.enumerate import basket_key, scenario_baskets
+from redtag.search.solve import solve_on_engine
 from redtag.store.db import Store
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -122,6 +123,35 @@ def run_scan(sc: Scenario, adapter: EngineAdapter, store: Store, *, sync: bool =
         findings.append(f)
         progress("finding", {"id": f["id"], "basket": f["basket_key"], "confirmed_loss": f["confirmed_loss"]})
 
+    # Z3: minimum-contribution basket in the model (learned semantics), replayed on the engine
+    learned_values = {s.name: s.value for s in learned}
+    z = solve_on_engine(sc, adapter, store, sid, engine_hash, learned_values)
+    w = z.get("below_floor_replay")
+    if w and w["agrees"] and w["basket_key"] not in {f["basket_key"] for f in findings}:
+        # the solver found a below-floor basket enumeration did not report: confirm like any other finding
+        first = next(r for r in store.list_runs(sid, kind="z3_witness") if r["id"] == w["run_id"])
+        a = assess_receipt(sc, adapter.create_cart(w["basket"], config_hash=engine_hash).receipt)
+        if a.status == "finding_candidate":
+            replay = adapter.create_cart(w["basket"], config_hash=engine_hash)
+            replay_id = store.add_run(sid, "replay", replay, label=w["basket_key"], source="replay")
+            reproduced = abs(replay.receipt.total - first["receipt"]["total"]) < 0.005
+            f = {"scan_id": sid, "basket": w["basket"], "basket_key": w["basket_key"], "class": classify(sc, a),
+                 "source": "z3", "status": "confirmed" if reproduced else "not_reproduced",
+                 "reproduced": reproduced, "run_ids": [w["run_id"], replay_id], "engine_version": version.version,
+                 "config_hash": engine_hash, "engine_receipt": replay.receipt.model_dump(),
+                 "intended_receipt": a.intended_receipt.model_dump() if a.intended_receipt else None,
+                 "engine_contribution": a.engine.model_dump(),
+                 "intended_contribution": a.intended.model_dump() if a.intended else None,
+                 "confirmed_loss": round(max(0.0, -a.engine.contribution), 6) if reproduced else None,
+                 "shortfall_vs_intent": round(a.intended.contribution - a.engine.contribution, 6) if a.intended else None,
+                 "unexpected_promotions": a.unexpected_promotions, "missing_promotions": a.missing_promotions}
+            f["id"] = store.add_finding(sid, f)
+            findings.append(f)
+            progress("finding", {"id": f["id"], "basket": f["basket_key"], "confirmed_loss": f["confirmed_loss"]})
+    progress("solve", {k: z[k] for k in ("solver", "modelled", "agrees", "unsupported_reason")}
+             | {"min_basket": (z["min_replay"] or {}).get("basket_key"),
+                "below_floor": z["below_floor"]["status"]})
+
     summary = {
         "engine": version.model_dump(),
         "config_hash": engine_hash,
@@ -130,8 +160,10 @@ def run_scan(sc: Scenario, adapter: EngineAdapter, store: Store, *, sync: bool =
         "intent_hash": sc.intent_hash(),
         "semantics": {s.name: s.value for s in learned},
         "known_good_baseline": baseline,
-        "search": {"method": "bounded enumeration", "label": "heuristic", "candidates": len(baskets),
+        "search": {"method": "bounded enumeration + Z3 model" if z["modelled"] else "bounded enumeration",
+                   "label": "heuristic", "candidates": len(baskets),
                    "bounds": sc.bounds.model_dump(), "skus": sc.scope_skus()},
+        "z3": z,
         "assessment_counts": counts,
         "findings": [f["id"] for f in findings],
         "confirmed_findings": sum(1 for f in findings if f["reproduced"]),
