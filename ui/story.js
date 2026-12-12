@@ -979,6 +979,12 @@
       subtitle: 'Change the rule attribute from subtotal to total.',
       changeset: deepClone(FIX_5C_TOTAL_ATTR.changeset),
     },
+    {
+      key: 'raise_threshold_2000',
+      label: 'Raise the “₹300 off orders of ₹1,500+” threshold to ₹2,000',
+      subtitle: 'Only baskets that still spend enough after the free item qualify.',
+      changeset: deepClone(FIX_5A_THRESHOLD_2000.changeset),
+    },
   ];
 
   /* ------------------------------------------------------------------------
@@ -1100,7 +1106,11 @@
       if (body && body.mode === 'manual') {
         const op = body.changeset && body.changeset.changes && body.changeset.changes[0];
         const template =
-          op && op.op === 'set_promotion_status' ? FIX_5B_SWITCH_OFF : FIX_5C_TOTAL_ATTR;
+          op && op.op === 'set_promotion_status'
+            ? FIX_5B_SWITCH_OFF
+            : op && op.new_attribute
+              ? FIX_5C_TOTAL_ATTR
+              : FIX_5A_THRESHOLD_2000;
         const drafted = {
           finding_id: findingId,
           changeset: deepClone(template.changeset),
@@ -1109,7 +1119,7 @@
           llm: {},
           prediction: deepClone(template.prediction),
           validation_errors: [],
-          id: 'fix_manual_' + (op && op.op === 'set_promotion_status' ? 'switchoff' : 'totalattr'),
+          id: 'fix_manual_' + (op && op.op === 'set_promotion_status' ? 'switchoff' : op && op.new_attribute ? 'totalattr' : 'threshold'),
           created_at: new Date().toISOString(),
         };
         if (!mockStore.currentStory.scan) {
