@@ -1,17 +1,9 @@
 {
-  "commit": "2256da04e13cfab7829d830eb0baa25647b0b013",
+  "commit": "492fc2636bdba07379b5e5a01abde087147ce0a5",
   "repo": "https://github.com/ameyadeshmukh16/redtag",
   "medusa_url": "https://9000-d-52705a744a58506a3839666e.proxy.boxlite.ai",
   "medusa_version": "2.23.2",
   "app_url": "https://8080-d-555850507448616c56376c4a.proxy.boxlite.ai",
-  "deployed_in_s": 65,
-  "deployed_at": "2026-12-12T18:43:59Z",
-  "recorded_run": {
-    "scan_id": "scan_20261212T184443_3dec8a",
-    "fix_id": "fix_5595e5bbb8",
-    "fix_source": "ai",
-    "fix_status": "fixed"
-  },
-  "mode": "live",
-  "mode_changed_at": "2026-12-12T18:46:53Z"
+  "deployed_in_s": 69,
+  "deployed_at": "2026-12-12T18:48:19Z"
 }
