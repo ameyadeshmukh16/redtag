@@ -81,6 +81,12 @@ Append during the build. Entry format:
 - Tunnel URLs persist after the SDK client exits, so the public URL is stable for the life of the box.
 - Cost check before deploying: the S6 hello box had `auto_stop=0` and ran for 4.6 h (≈ $0.30). Reuse next hackathon: never leave spike boxes on `auto_stop=0`.
 
+### 2026-12-13 early | AI draft reliability on free models
+- Problem: "Ask the AI" sometimes failed. A benchmark on the real prompt showed why: the configured first model (gemma free) was rate-limited upstream every time, and OpenRouter's `openrouter/free` catch-all then landed on reasoning models (nemotron lightning / super-vl, flint) that spend the whole token budget and return nothing.
+- Fix: muse-ember-1.1 first (valid 2/2, ~5.5 s), no catch-all router. The client walks the model list itself, one model per request, and skips at once on 429, provider errors, timeouts or empty replies, within a 120 s budget. Each fix draft records every attempt. Live: 8/8 locally, 3/3 hosted, 5–9 s.
+- Second bug found while redeploying: `pkill` is not in slim Docker images, so the "restart" left the old server running and the health check passed against it. Now processes are stopped through /proc, and the start check requires the new PID to be alive.
+- Reuse next hackathon: benchmark free models on the real prompt before choosing one (`python -m redtag.llm.bench`), and never trust a health check to prove a restart happened.
+
 ## Retrospective (fill at the end)
 - What we would do differently:
 - Registry concepts used:
