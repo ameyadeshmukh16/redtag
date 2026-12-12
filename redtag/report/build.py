@@ -1,0 +1,396 @@
+"""Bounded verification report v0 (JSON + HTML). Fields per handoff section 6 / brief section 5.4.
+
+Vocabulary rules: never "certified", "guaranteed", "no exploit exists", "race condition" or "unique".
+Search is labelled heuristic for every class not covered by the solver model (Z3 lands in L2).
+Money is three separate numbers, never summed.
+
+Usage: python -m redtag.report [scan_id|latest]
+"""
+from __future__ import annotations
+
+import html
+import json
+import sys
+from pathlib import Path
+
+from redtag.model.rules import Scenario
+from redtag.store.db import Store, now
+
+REPORT_VERSION = "0.1"
+ROOT = Path(__file__).resolve().parents[2]
+BANNED = ("certified", "guaranteed", "no exploit exists", "race condition", "unique")
+
+SUPPORTED_RULE_TYPES = [
+    "buyget: buy/target rules on items.product.id (eq, in); buy_rules_min_quantity, apply_to_quantity, max_quantity; percentage or fixed per free unit",
+    "standard, target items: percentage; fixed with allocation each (product-id target rules)",
+    "standard, target order: fixed or percentage",
+    "cart rules: subtotal, item_subtotal, item_total, total (gte, gt, lte, lt, eq); currency_code",
+    "automatic promotions only",
+]
+UNSUPPORTED_SEMANTICS = [
+    "promotion codes entered by the customer (non-automatic promotions)",
+    "shipping-method promotions",
+    "tax-inclusive promotions (is_tax_inclusive)",
+    "customer, customer-group, region, channel and date rules",
+    "campaign budgets and usage limits (in-flight exposure test is planned for L2)",
+    "returns, cancellations and refunds",
+    "multiple currencies in one scan",
+]
+COVERAGE = [  # brief section 5.2; status reflects what this build has implemented so far
+    ("Order of operations", "implemented", "threshold before/after item discounts, buy-get vs cart total, rounding probe"),
+    ("Limits and concurrency", "planned", "in-flight redemption exposure test against the declared campaign policy (L2)"),
+    ("Reversals", "planned (partial)", "partial return and free-gift recovery (L3, if Medusa's return flow allows it)"),
+    ("Eligibility and identity", "unsupported", "new-customer rules, customer groups, household identity"),
+    ("Scope and context", "unsupported", "channel or store mismatch, excluded SKUs, date and time-zone boundaries"),
+    ("Cross-program", "unsupported", "loyalty, employee discounts, vendor-funded offers, store credit"),
+]
+
+
+_RANK = {"fixed": 0, "candidate_change": 1, "exploit_blocked_intent_regression_failed": 2, "not_fixed": 3}
+
+
+def _best_fix_by_finding(fixes: list[dict]) -> dict[str, tuple[dict, int]]:
+    """Best engine-verified outcome per finding (fixed > candidate change > intent failed > not fixed),
+    ties broken by the fewest warnings, then the latest; with the number of applied attempts."""
+    applied = [f for f in fixes if f.get("applied_at")]
+    out: dict[str, tuple[dict, int]] = {}
+    for fid in {f["finding_id"] for f in applied}:
+        mine = [f for f in applied if f["finding_id"] == fid]
+        best = sorted(mine, key=lambda f: (_RANK.get(f["status"], 9), len(f.get("warnings") or []),
+                                           f["applied_at"]))[0]
+        out[fid] = (best, len(mine))
+    return out
+
+
+def build_report(store: Store, scan_id: str, sc: Scenario) -> dict:
+    scan = store.get_scan(scan_id)
+    if scan is None:
+        raise KeyError(scan_id)
+    s = scan["summary"] or {}
+    eng = s.get("engine", {})
+    version = eng.get("version", scan["engine_version"])
+    findings = store.list_findings(scan_id)
+    fixes = store.list_fixes(scan_id)
+    best = _best_fix_by_finding(fixes)
+    semantics = store.list_semantics(scan_id)
+    counts = s.get("assessment_counts", {})
+    search = s.get("search", {})
+
+    f_rows = []
+    for f in findings:
+        fx, attempts = best.get(f["id"], (None, 0))
+        f_rows.append({
+            "id": f["id"],
+            "basket": f["basket"],
+            "class": f["class"],
+            "replay_status": (f"confirmed on Medusa v{version} (reproduced on replay)" if f["reproduced"]
+                              else "not reproduced on replay"),
+            "run_ids": f["run_ids"],
+            "engine": {"subtotal": f["engine_receipt"]["subtotal"], "paid": f["engine_receipt"]["total"],
+                       "discounts": f["engine_receipt"] and {a["code"]: a["amount"] for a in f["engine_receipt"]["adjustments"]},
+                       "contribution": f["engine_contribution"]["contribution"],
+                       "contribution_breakdown": f["engine_contribution"]},
+            "intended": {"paid": (f.get("intended_receipt") or {}).get("total"),
+                         "discounts": (f.get("intended_receipt") or {}).get("discounts"),
+                         "contribution": (f.get("intended_contribution") or {}).get("contribution"),
+                         "contribution_breakdown": f.get("intended_contribution")},
+            "promotions_applied_against_intent": f.get("unexpected_promotions", []),
+            "promotions_missing_vs_intent": f.get("missing_promotions", []),
+            "confirmed_loss": f["confirmed_loss"],
+            "shortfall_vs_intent": f["shortfall_vs_intent"],
+            "fix_status": fx["status"] if fx else "no fix applied",
+            "fix_id": fx["id"] if fx else None,
+            "fix_attempts": attempts,
+            "fix_warnings": (fx.get("warnings") or []) if fx else [],
+        })
+
+    fix_rows = []
+    llm_cost, llm_models = 0.0, set()
+    for fx in fixes:
+        llm = fx.get("llm") or {}
+        llm_cost += float(llm.get("cost_usd") or 0)
+        llm_models |= set(llm.get("served_models") or [])
+        reg = fx.get("regression") or {}
+        fix_rows.append({
+            "id": fx["id"],
+            "finding_id": fx["finding_id"],
+            "source": fx.get("source"),
+            "llm_models": llm.get("served_models"),
+            "changes": fx["changeset"]["changes"],
+            "explanation": fx["changeset"].get("explanation", ""),
+            "prediction": fx.get("prediction"),
+            "approval": fx.get("approval"),
+            "status": fx["status"],
+            "status_text": {
+                "fixed": "fixed: exploit blocked, intent preserved (replayed on the engine)",
+                "candidate_change": "candidate change: no declared intent to regress against",
+                "exploit_blocked_intent_regression_failed": "exploit blocked; business intent regression failed",
+                "not_fixed": "not fixed: the loss still reproduces on the engine",
+            }.get(fx["status"], fx["status"]),
+            "rolled_back": fx.get("rolled_back"),
+            "config_hash_after": fx.get("config_hash_after"),
+            "regression": {
+                "failing": [{"items": x["items"], "before_paid": x["before_total"], "after_paid": x["after_total"],
+                             "after_contribution": x["after_contribution"], "pass": x["pass"]}
+                            for x in reg.get("failing", [])],
+                "known_good": [{"name": x["name"], "expected": x["expected"], "observed": x["observed"],
+                                "pass": x["passed"]} for x in reg.get("known_good", [])],
+                "bounds": {k: v for k, v in (reg.get("bounds") or {}).items()},
+                "duration_s": reg.get("duration_s"),
+            } if reg else None,
+            "warnings": fx.get("warnings", []),
+        })
+
+    reproduced = [f for f in findings if f["reproduced"]]
+    method_note = (f"bounded enumeration executed all {search.get('candidates')} baskets within the stated bounds "
+                   f"on Medusa v{version}; the solver model has not been run in this scan")
+    report = {
+        "report_version": REPORT_VERSION,
+        "generated_at": now(),
+        "title": f"RedTag bounded verification report: {sc.scenario}",
+        "synthetic_data": sc.synthetic,
+        "scan": {"id": scan_id, "started_at": scan["started_at"], "finished_at": scan["finished_at"],
+                 "status": scan["status"]},
+        "engine": {"name": eng.get("engine", "medusa"), "version": version, "version_source": eng.get("source"),
+                   "adapter_version": scan["adapter_version"]},
+        "config_hash": scan["config_hash"],
+        "declared_config_hash": s.get("declared_config_hash"),
+        "engine_matches_declared_config": scan["config_hash"] == s.get("declared_config_hash"),
+        "declared_intent": {"intent_hash": scan["intent_hash"], "note": sc.declared_intent.note,
+                            "semantics": sc.declared_intent.semantics.model_dump(),
+                            "margin_floor": sc.declared_intent.margin_floor,
+                            "known_good_baskets": [b.model_dump() for b in sc.declared_intent.known_good_baskets],
+                            "campaign_policy": sc.campaign_policy.model_dump(),
+                            "known_good_baseline_before_fix": s.get("known_good_baseline", [])},
+        "learned_semantics": [{"name": x["name"], "value": x["value"], "evidence": x["detail"].get("description"),
+                               "run_ids": x["run_ids"]} for x in semantics],
+        "supported_rule_types": SUPPORTED_RULE_TYPES,
+        "unsupported_semantics": UNSUPPORTED_SEMANTICS,
+        "bounds": {**(scan["bounds"] or {}), "skus": search.get("skus"),
+                   "segments": "not varied", "channels": "default sales channel only",
+                   "time_windows": "not varied", "action_sequence_depth": 1},
+        "search": {
+            "classes": [{"class": "Order of operations", "method": "bounded enumeration", "label": "heuristic",
+                         "note": method_note}],
+            "candidates": search.get("candidates"),
+            "assessment_counts": counts,
+        },
+        "findings": f_rows,
+        "fixes": fix_rows,
+        "money": {
+            "note": "three separate numbers; never summed. All economics are synthetic and illustrative.",
+            "confirmed_loss_per_reproduced_basket": [
+                {"finding_id": f["id"], "basket": f["basket"], "confirmed_loss": f["confirmed_loss"],
+                 "shortfall_vs_intent": f["shortfall_vs_intent"]} for f in reproduced],
+            "maximum_exposure_within_tested_limits": "not measured in this scan (in-flight exposure test planned for L2)",
+            "estimated_campaign_exposure": "not estimated in this scan (demand model planned for L3)",
+        },
+        "sampled_agreement": {"status": "not covered in this scan",
+                              "note": "sampled model-to-engine agreement (random, boundary, adversarial) is planned for L2"},
+        "coverage_matrix": [{"class": c, "status": st, "examples": ex,
+                             "this_scan": "run (heuristic)" if c == "Order of operations" else "not covered in this scan"}
+                            for c, st, ex in COVERAGE],
+        "not_covered_classes": [c for c, _, _ in COVERAGE if c != "Order of operations"],
+        "claims": [
+            "Findings are engine-confirmed: every number in a receipt is copied from the engine's response.",
+            "The search in this scan is heuristic. It covers only the stated bounds, rule types and SKUs.",
+            "Classes and semantics marked not covered or unsupported were not checked.",
+            "The LLM drafted fix suggestions only; fix status comes from replay on the engine.",
+        ],
+        "run": {"scan_duration_s": s.get("duration_s"),
+                "fix_regression_duration_s": round(sum((f.get("regression") or {}).get("duration_s") or 0 for f in fixes), 2),
+                "runner": s.get("runner"), "engine_runs": len(store.list_runs(scan_id)),
+                "llm_cost_usd": round(llm_cost, 6), "llm_models_served": sorted(llm_models)},
+    }
+    return report
+
+
+# ---------------------------------------------------------------- HTML
+def _e(v) -> str:
+    return html.escape("" if v is None else str(v))
+
+
+def _money(v) -> str:
+    if v is None:
+        return "–"
+    if isinstance(v, (int, float)):
+        s = f"₹{abs(v):,.2f}"
+        s = s[:-3] if s.endswith(".00") else s
+        return ("−" + s) if v < 0 else s
+    return _e(v)
+
+
+def _kv(d: dict | None) -> str:
+    if not d:
+        return "none"
+    return ", ".join(f"{_e(k)} {_money(v)}" for k, v in d.items())
+
+
+def render_html(r: dict) -> str:
+    css = """
+    :root{--ink:#1d2330;--mute:#5b6474;--line:#e3e6ec;--bg:#fafbfc;--ok:#1f7a4d;--bad:#b42318;--warn:#a15c07;--accent:#2f5bd3}
+    *{box-sizing:border-box}body{margin:0;font:15px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+    main{max-width:1080px;margin:0 auto;padding:32px 24px 64px}h1{font-size:26px;margin:0 0 4px}h2{font-size:18px;margin:32px 0 10px;padding-top:8px;border-top:1px solid var(--line)}
+    .mute{color:var(--mute)}.pill{display:inline-block;padding:1px 9px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid currentColor}
+    .ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);margin:8px 0}
+    th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top;font-size:14px}th{background:#f3f5f8;font-weight:600}
+    code{font:12.5px ui-monospace,Consolas,monospace;background:#f0f2f5;padding:1px 5px;border-radius:4px;word-break:break-all}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}.card{background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+    .card b{display:block;font-size:20px}.banner{background:#fff7e6;border:1px solid #f2d39b;border-radius:8px;padding:8px 12px;margin:12px 0}
+    .receipt{display:grid;grid-template-columns:1fr 1fr;gap:10px}.receipt .card h4{margin:0 0 6px}
+    """
+    p = []
+    a = p.append
+    a(f"<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+      f"<title>{_e(r['title'])}</title><style>{css}</style></head><body><main>")
+    a(f"<h1>{_e(r['title'])}</h1><div class='mute'>Scan <code>{_e(r['scan']['id'])}</code> · generated {_e(r['generated_at'])} · report v{_e(r['report_version'])}</div>")
+    if r["synthetic_data"]:
+        a("<div class='banner'>Synthetic data. Catalogue, costs and promotions are illustrative; every engine number below is copied from the engine's own response.</div>")
+    eng = r["engine"]
+    a("<div class='grid'>")
+    a(f"<div class='card'><span class='mute'>Engine</span><b>Medusa v{_e(eng['version'])}</b><span class='mute'>adapter {_e(eng['adapter_version'])}</span></div>")
+    a(f"<div class='card'><span class='mute'>Findings confirmed on engine</span><b>{sum(1 for f in r['findings'] if f['replay_status'].startswith('confirmed'))}</b>"
+      f"<span class='mute'>{_e(r['search']['candidates'])} baskets executed</span></div>")
+    fx = [f["fix_status"] for f in r["findings"]]
+    a(f"<div class='card'><span class='mute'>Fix status</span><b>{_e(', '.join(fx) or 'none')}</b></div>")
+    a(f"<div class='card'><span class='mute'>Run</span><b>{_e(r['run']['scan_duration_s'])} s</b><span class='mute'>LLM cost ${_e(r['run']['llm_cost_usd'])}</span></div>")
+    a("</div>")
+
+    a("<h2>What was checked</h2><table>")
+    a(f"<tr><th>Config hash</th><td><code>{_e(r['config_hash'])}</code> "
+      f"{'<span class=\"pill ok\">matches declared config</span>' if r['engine_matches_declared_config'] else '<span class=\"pill warn\">engine differs from declared config</span>'}</td></tr>")
+    a(f"<tr><th>Declared intent</th><td>{_e(r['declared_intent']['note'])}<br><span class='mute'>intent hash <code>{_e(r['declared_intent']['intent_hash'])}</code> · margin floor {_money(r['declared_intent']['margin_floor'])} · "
+      f"{len(r['declared_intent']['known_good_baskets'])} known-good baskets</span></td></tr>")
+    b = r["bounds"]
+    a(f"<tr><th>Bounds</th><td>SKUs {_e(', '.join(b.get('skus') or []))}; up to {_e(b.get('max_units_per_sku'))} units per SKU, "
+      f"{_e(b.get('max_total_units'))} units per basket; segments {_e(b['segments'])}; channels {_e(b['channels'])}; "
+      f"time windows {_e(b['time_windows'])}; action-sequence depth {_e(b['action_sequence_depth'])}</td></tr>")
+    for c in r["search"]["classes"]:
+        a(f"<tr><th>Search: {_e(c['class'])}</th><td><span class='pill warn'>{_e(c['label'])}</span> {_e(c['method'])}: {_e(c['note'])}</td></tr>")
+    cnt = r["search"]["assessment_counts"]
+    a(f"<tr><th>Outcome per basket</th><td>{_e(cnt.get('cleared'))} cleared · {_e(cnt.get('finding_candidate'))} finding · "
+      f"{_e(cnt.get('differs_above_floor'))} differ above floor · {_e(cnt.get('unmodelled'))} unmodelled · {_e(cnt.get('error'))} errors</td></tr>")
+    a("</table>")
+
+    a("<h2>Learned engine semantics (probes)</h2><table><tr><th>Semantic</th><th>Value</th><th>Evidence</th></tr>")
+    for s in r["learned_semantics"]:
+        a(f"<tr><td>{_e(s['name'])}</td><td><code>{_e(s['value'])}</code></td><td>{_e(s['evidence'])} <span class='mute'>(runs {_e(s['run_ids'])})</span></td></tr>")
+    a("</table>")
+
+    a("<h2>Findings</h2>")
+    if not r["findings"]:
+        a("<p>No findings within the stated bounds. This is not a statement about baskets, rules or classes outside them.</p>")
+    for f in r["findings"]:
+        a(f"<h3>{_e(f['id'])} · basket {_e(_kv(f['basket']).replace('₹', ''))} · {_e(f['class'])}</h3>")
+        a(f"<p><span class='pill ok'>{_e(f['replay_status'])}</span> · applied against intent: <code>{_e(', '.join(f['promotions_applied_against_intent']) or 'none')}</code></p>")
+        a("<div class='receipt'>")
+        for side, title in (("intended", "Intended (declared intent)"), ("engine", f"Engine receipt (Medusa v{eng['version']})")):
+            d = f[side]
+            cb = d.get("contribution_breakdown") or {}
+            a(f"<div class='card'><h4>{_e(title)}</h4><table>"
+              f"<tr><td>Discounts</td><td>{_kv(d.get('discounts'))}</td></tr>"
+              f"<tr><td>Amount paid</td><td>{_money(d.get('paid'))}</td></tr>"
+              f"<tr><td>Cost of goods</td><td>{_money(cb.get('cost_of_goods'))}</td></tr>"
+              f"<tr><td>Cost of free goods</td><td>{_money(cb.get('cost_of_free_goods'))}</td></tr>"
+              f"<tr><td>Reward liabilities</td><td>{_money(cb.get('reward_liabilities'))}</td></tr>"
+              f"<tr><th>Contribution</th><th class='{'bad' if (d.get('contribution') or 0) < 0 else 'ok'}'>{_money(d.get('contribution'))}</th></tr>"
+              "</table></div>")
+        a("</div>")
+        a(f"<p class='mute'>Contribution = amount paid − cost of goods − cost of free goods − declared reward liabilities. "
+          f"Confirmed loss {_money(f['confirmed_loss'])}; shortfall vs intent {_money(f['shortfall_vs_intent'])} (separate numbers). "
+          f"Best fix result: <b>{_e(f['fix_status'])}</b> ({_e(f['fix_id'])}, {_e(f['fix_attempts'])} attempt(s) replayed on the engine).</p>")
+
+    a("<h2>Fixes</h2>")
+    if not r["fixes"]:
+        a("<p>No fixes drafted.</p>")
+    for x in r["fixes"]:
+        cls = {"fixed": "ok", "exploit_blocked_intent_regression_failed": "bad", "not_fixed": "bad"}.get(x["status"], "warn")
+        a(f"<h3>{_e(x['id'])} <span class='pill {cls}'>{_e(x['status_text'])}</span></h3>")
+        a(f"<p>Source: {_e(x['source'])}{(' (' + _e(', '.join(x['llm_models'])) + ')') if x.get('llm_models') else ''} · "
+          f"approved by {_e((x.get('approval') or {}).get('by'))} at {_e((x.get('approval') or {}).get('at'))}"
+          f"{' · rolled back to baseline' if x.get('rolled_back') else ''}</p>")
+        a(f"<p><code>{_e(json.dumps(x['changes']))}</code></p>")
+        if x.get("explanation"):
+            a(f"<p class='mute'>{_e(x['explanation'])}</p>")
+        pr = x.get("prediction")
+        if pr:
+            a(f"<p class='mute'>{_e(pr.get('label'))}: blocks finding = {_e(pr.get('finding_blocked'))}, keeps known-good = {_e(pr.get('known_good_preserved'))}</p>")
+        rg = x.get("regression")
+        if rg:
+            a("<table><tr><th>Replay on engine</th><th>Detail</th><th>Result</th></tr>")
+            for y in rg["failing"]:
+                a(f"<tr><td>Failing basket {_e(_kv(y['items']).replace('₹', ''))}</td><td>paid {_money(y['before_paid'])} → {_money(y['after_paid'])}; contribution {_money(y['after_contribution'])}</td>"
+                  f"<td class='{'ok' if y['pass'] else 'bad'}'>{'pass' if y['pass'] else 'fail'}</td></tr>")
+            for y in rg["known_good"]:
+                a(f"<tr><td>Known-good: {_e(y['name'])}</td><td>expected {_kv(y['expected'])}; observed {_kv(y['observed'])}</td>"
+                  f"<td class='{'ok' if y['pass'] else 'bad'}'>{'pass' if y['pass'] else 'fail'}</td></tr>")
+            bd = rg["bounds"]
+            a(f"<tr><td>All baskets within bounds</td><td>{_e(bd.get('baskets'))} baskets: {_e(bd.get('cleared'))} cleared, "
+              f"{len(bd.get('below_floor') or [])} below floor, {len(bd.get('gives_less_than_intended') or [])} give less than intended</td>"
+              f"<td class='{'ok' if not bd.get('below_floor') else 'bad'}'>{'pass' if not bd.get('below_floor') else 'fail'}</td></tr></table>")
+        for w in x.get("warnings", []):
+            a(f"<p class='warn'>Warning: {_e(w)}</p>")
+
+    m = r["money"]
+    a("<h2>Money (three separate numbers)</h2><table>")
+    a("<tr><th>Confirmed loss per reproduced basket</th><td>" + ("; ".join(
+        f"{_e(_kv(x['basket']).replace('₹', ''))}: {_money(x['confirmed_loss'])} (shortfall vs intent {_money(x['shortfall_vs_intent'])})"
+        for x in m["confirmed_loss_per_reproduced_basket"]) or "none") + "</td></tr>")
+    a(f"<tr><th>Maximum exposure within tested limits</th><td>{_e(m['maximum_exposure_within_tested_limits'])}</td></tr>")
+    a(f"<tr><th>Estimated campaign exposure</th><td>{_e(m['estimated_campaign_exposure'])}</td></tr></table>")
+    a(f"<p class='mute'>{_e(m['note'])}</p>")
+
+    a(f"<h2>Sampled model-to-engine agreement</h2><p>{_e(r['sampled_agreement']['status'])}. {_e(r['sampled_agreement']['note'])}.</p>")
+
+    a("<h2>Coverage matrix</h2><table><tr><th>Class</th><th>This build</th><th>This scan</th><th>Examples</th></tr>")
+    for c in r["coverage_matrix"]:
+        a(f"<tr><td>{_e(c['class'])}</td><td>{_e(c['status'])}</td><td>{_e(c['this_scan'])}</td><td class='mute'>{_e(c['examples'])}</td></tr>")
+    a("</table>")
+
+    a("<h2>Supported rule types and unsupported semantics</h2><div class='grid'><div class='card'><h4>Modelled</h4><ul>"
+      + "".join(f"<li>{_e(x)}</li>" for x in r["supported_rule_types"]) + "</ul></div><div class='card'><h4>Not covered in this scan</h4><ul>"
+      + "".join(f"<li>{_e(x)}</li>" for x in r["unsupported_semantics"]) + "</ul></div></div>")
+
+    a("<h2>What this report claims</h2><ul>" + "".join(f"<li>{_e(c)}</li>" for c in r["claims"]) + "</ul>")
+    rn = r["run"]
+    a(f"<p class='mute'>Run: scan {_e(rn['scan_duration_s'])} s, fix regressions {_e(rn['fix_regression_duration_s'])} s, "
+      f"{_e(rn['engine_runs'])} engine runs, runner {_e(rn['runner'])}, LLM cost ${_e(rn['llm_cost_usd'])} "
+      f"({_e(', '.join(rn['llm_models_served']) or 'no LLM calls')}).</p>")
+    a("</main></body></html>")
+    return "".join(p)
+
+
+def banned_words_in(text: str) -> list[str]:
+    low = text.lower()
+    return [w for w in BANNED if w in low]
+
+
+def write_report(store: Store, scan_id: str, sc: Scenario, out_dir: Path | None = None) -> tuple[Path, Path]:
+    r = build_report(store, scan_id, sc)
+    js, ht = json.dumps(r, indent=2, default=str), render_html(r)
+    bad = banned_words_in(js) + banned_words_in(ht)
+    if bad:
+        raise ValueError(f"report contains banned vocabulary: {sorted(set(bad))}")
+    out = out_dir or ROOT / "reports"
+    out.mkdir(parents=True, exist_ok=True)
+    jp, hp = out / f"{scan_id}.json", out / f"{scan_id}.html"
+    jp.write_text(js, encoding="utf-8")
+    hp.write_text(ht, encoding="utf-8")
+    return jp, hp
+
+
+def main() -> None:
+    from dotenv import load_dotenv
+
+    load_dotenv(ROOT / ".env")
+    st = Store()
+    arg = sys.argv[1] if len(sys.argv) > 1 else "latest"
+    scan_id = st.list_scans(1)[0]["id"] if arg == "latest" else arg
+    sc_path = ROOT / "engine" / "medusa" / "seed" / f"{st.get_scan(scan_id)['scenario']}.json"
+    jp, hp = write_report(st, scan_id, Scenario.load(sc_path))
+    print(jp)
+    print(hp)
+
+
+if __name__ == "__main__":
+    main()

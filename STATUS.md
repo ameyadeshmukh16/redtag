@@ -1,7 +1,7 @@
 # STATUS
 
 **Pinned engine:** Medusa v2 **2.23.2** (all `@medusajs/*` packages pinned to 2.23.2 in `engine/medusa/app/apps/backend/package.json`), Postgres 16 (docker compose), Node 24.18, no Redis (in-memory modules).
-**Current layer:** L1 vertical slice. Steps 1–10 done; 45 tests green (incl. live Medusa). Run a scan with `python -m redtag.scan`.
+**Current layer:** L1 vertical slice. Steps 1–11 done; 48 tests green (incl. live Medusa). Run a scan with `python -m redtag.scan`.
 
 ## L1 progress
 | Step | Status | Notes |
@@ -16,7 +16,8 @@
 | 8 Fix draft | **done** | `redtag/fix/draft.py`: the LLM gets the finding, config, intent, known-good baskets and learned semantics, and returns a `ChangeSet` (Pydantic, allowed ops only). The draft is checked (promotion exists, change applies), and a dry-run under learned semantics gives a **model prediction (not engine evidence)**. A human-entered change goes through the same path (`manual_fix`). Live drafts at $0: meta/muse-ember-1.1:free proposed P2 threshold → 2000; nvidia/nemotron-3-ultra:free proposed → 2500. Both are predicted to block the finding and keep the 3 known-good baskets. Step 10 must also re-check every basket in bounds, because 2500 over-restricts the 4-lotion basket, which is not declared as known-good |
 | 9 Approval | **done** | `redtag/fix/approve.py`: approve or reject is stored with approver, timestamp and note. Only `drafted` fixes can be decided, and only `approved` fixes can be applied |
 | 10 Apply + regress | **done** | `redtag/fix/apply.py`: starts from the scan's baseline (hash-verified), applies the ChangeSet via the adapter, and replays on the engine (a) every failing basket, (b) every known-good basket, (c) every basket within bounds. Statuses: `fixed`, `candidate_change`, `exploit_blocked_intent_regression_failed`, `not_fixed`. Anything not fixed is rolled back to the baseline hash. A warning lists baskets that now get less than intended |
-| 11–13 | pending | |
+| 11 Report v0 | **done** | `redtag/report/build.py` (`python -m redtag.report [scan_id|latest]`) writes `reports/<scan>.json` + `.html` with all section 6 fields: engine and version, adapter version, config hash (+ match with the declared config), declared intent, learned semantics, supported and unsupported semantics, bounds, per-class search label (**heuristic** until Z3), replay status and best fix result per finding, fix regression detail, the three money numbers kept separate, sampled agreement ("not covered in this scan"), coverage matrix, run time and cost. Writing fails if any banned word appears. Recorded demo report: `reports/scan_20261212T141619_5a0146.html` |
+| 12–13 | pending | |
 
 ## Live fix results (scan_20261212T140724_4adc3d, Medusa 2.23.2)
 | Fix | Source | Engine result |
