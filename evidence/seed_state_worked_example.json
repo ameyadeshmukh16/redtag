@@ -1,0 +1,22 @@
+{
+  "scenario": "worked_example",
+  "sales_channel_id": "sc_01M9N3E3TTCJ28G58526RE00CZ",
+  "region_id": "reg_01M9N3HEDM5QDPR5A2NE6DJ44Q",
+  "shipping_profile_id": "sp_01M9N3E3QHP7Y8J6BY1BJF3A04",
+  "products": {
+    "body-lotion": {
+      "id": "prod_01M9N3HEH32PX4HGSXXXKWPW4D",
+      "variant_id": "variant_01M9N3HEMV4KD66Y7Y9B7HHW20"
+    }
+  },
+  "promotions": {
+    "P1": {
+      "id": "promo_01M9N3K6V5B4VV3X9PEVWZW7QX",
+      "code": "RT-P1-B2G1-LOTION"
+    },
+    "P2": {
+      "id": "promo_01M9N3K6X7PJ68T8P35HCP1P1F",
+      "code": "RT-P2-300-OFF-1500"
+    }
+  }
+}

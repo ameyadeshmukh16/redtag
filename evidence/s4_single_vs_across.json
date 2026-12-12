@@ -1,0 +1,108 @@
+{
+  "captured_at": "2026-12-12T12:27:23.921552+00:00",
+  "single_call": {
+    "item_quantities": {
+      "Body lotion": 3
+    },
+    "item_subtotal": 1500,
+    "subtotal": 1500,
+    "discount_total": 800,
+    "total": 700,
+    "promotions": [
+      "RT-P1-B2G1-LOTION",
+      "RT-P2-300-OFF-1500"
+    ],
+    "adjustments": [
+      {
+        "item": "Body lotion",
+        "qty": 3,
+        "code": "RT-P1-B2G1-LOTION",
+        "amount": 500
+      },
+      {
+        "item": "Body lotion",
+        "qty": 3,
+        "code": "RT-P2-300-OFF-1500",
+        "amount": 300
+      }
+    ]
+  },
+  "add_one_at_a_time": [
+    {
+      "item_quantities": {
+        "Body lotion": 1
+      },
+      "item_subtotal": 500,
+      "subtotal": 500,
+      "discount_total": 0,
+      "total": 500,
+      "promotions": [],
+      "adjustments": []
+    },
+    {
+      "item_quantities": {
+        "Body lotion": 2
+      },
+      "item_subtotal": 1000,
+      "subtotal": 1000,
+      "discount_total": 0,
+      "total": 1000,
+      "promotions": [],
+      "adjustments": []
+    },
+    {
+      "item_quantities": {
+        "Body lotion": 3
+      },
+      "item_subtotal": 1500,
+      "subtotal": 1500,
+      "discount_total": 800,
+      "total": 700,
+      "promotions": [
+        "RT-P1-B2G1-LOTION",
+        "RT-P2-300-OFF-1500"
+      ],
+      "adjustments": [
+        {
+          "item": "Body lotion",
+          "qty": 3,
+          "code": "RT-P1-B2G1-LOTION",
+          "amount": 500
+        },
+        {
+          "item": "Body lotion",
+          "qty": 3,
+          "code": "RT-P2-300-OFF-1500",
+          "amount": 300
+        }
+      ]
+    }
+  ],
+  "update_quantity_1_to_3": {
+    "item_quantities": {
+      "Body lotion": 3
+    },
+    "item_subtotal": 1500,
+    "subtotal": 1500,
+    "discount_total": 800,
+    "total": 700,
+    "promotions": [
+      "RT-P1-B2G1-LOTION",
+      "RT-P2-300-OFF-1500"
+    ],
+    "adjustments": [
+      {
+        "item": "Body lotion",
+        "qty": 3,
+        "code": "RT-P1-B2G1-LOTION",
+        "amount": 500
+      },
+      {
+        "item": "Body lotion",
+        "qty": 3,
+        "code": "RT-P2-300-OFF-1500",
+        "amount": 300
+      }
+    ]
+  }
+}

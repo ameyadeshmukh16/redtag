@@ -20,6 +20,19 @@ Append during the build. Entry format:
 - Time lost: 0
 - Reuse next hackathon: check that the Docker daemon is up before the build window opens.
 
+### 2026-12-12 evening | L0 S1
+- What broke / took longer: `create-medusa-app` blocks on an interactive "install storefront?" prompt even with flags; with stdin closed it exits with ExitPromptError.
+- Root cause: no CLI flag answers the storefront prompt.
+- Fix: pipe a delayed `N` into stdin. The template is a turbo monorepo (`apps/backend`) and loads demo seed data. `REDIS_URL` is in the generated `.env` but Redis is optional, so we commented it out.
+- Time lost: ~10 min
+- Reuse next hackathon: `(sleep 20; printf 'N\n') | npx create-medusa-app@X app --version X --db-url ... --no-browser`.
+
+### 2026-12-12 evening | L0 S2–S4
+- What broke / took longer: nothing. Admin API shapes from the docs worked first time (regions, products with `manage_inventory: false`, promotions with `rules` on `subtotal`).
+- Finding: Medusa docs state that a cart-total rule "doesn't reflect discounts from other promotions applied in the same computation". The live engine agrees: P2's subtotal rule sees ₹1,500 before the P1 buy-get discount.
+- Gotcha: buy-get `max_quantity` caps how many times the get-item is discounted. With 1, 6 lotions get P1 once.
+- Reuse next hackathon: confirm totals semantics on the live engine before writing a demo narrative around them.
+
 ## Retrospective (fill at the end)
 - What we would do differently:
 - Registry concepts used:

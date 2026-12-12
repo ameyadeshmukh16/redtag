@@ -1,0 +1,51 @@
+{
+  "scenario": "worked_example",
+  "synthetic": true,
+  "region": {"name": "India (synthetic)", "currency_code": "inr", "countries": ["in"]},
+  "catalogue": [
+    {"handle": "body-lotion", "title": "Body lotion", "sku": "LOTION-200", "price": 500, "cost": 250}
+  ],
+  "promotions": [
+    {
+      "key": "P1",
+      "code": "RT-P1-B2G1-LOTION",
+      "type": "buyget",
+      "is_automatic": true,
+      "status": "active",
+      "application_method": {
+        "type": "percentage",
+        "target_type": "items",
+        "allocation": "each",
+        "value": 100,
+        "max_quantity": 1,
+        "buy_rules_min_quantity": 2,
+        "apply_to_quantity": 1,
+        "buy_rules": [{"attribute": "items.product.id", "operator": "eq", "values": ["{product:body-lotion}"]}],
+        "target_rules": [{"attribute": "items.product.id", "operator": "eq", "values": ["{product:body-lotion}"]}]
+      }
+    },
+    {
+      "key": "P2",
+      "code": "RT-P2-300-OFF-1500",
+      "type": "standard",
+      "is_automatic": true,
+      "status": "active",
+      "application_method": {
+        "type": "fixed",
+        "target_type": "order",
+        "value": 300,
+        "currency_code": "inr"
+      },
+      "rules": [{"attribute": "subtotal", "operator": "gte", "values": ["1500"]}]
+    }
+  ],
+  "declared_intent": {
+    "note": "P2 is intended to apply only when the total AFTER item discounts is >= 1500.",
+    "known_good_baskets": [
+      {"items": {"body-lotion": 2}, "expected_promotions": []},
+      {"items": {"body-lotion": 3}, "expected_promotions": ["P1"]},
+      {"items": {"body-lotion": 6}, "expected_promotions": ["P1", "P2"]}
+    ],
+    "margin_floor": 0
+  }
+}

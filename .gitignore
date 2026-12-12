@@ -13,3 +13,4 @@ engine/medusa/app/.medusa/
 engine/medusa/app/build/
 dist/
 .DS_Store
+*.egg-info/

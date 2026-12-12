@@ -1,0 +1,280 @@
+{
+  "captured_at": "2026-12-12T12:27:22.194639+00:00",
+  "requests": [
+    {
+      "t": "2026-12-12T12:27:21.759334+00:00",
+      "req": "POST /store/carts items=[lotion x3]"
+    }
+  ],
+  "cart": {
+    "id": "cart_01M9N3HQW5AJTZ3HWWGR890KXZ",
+    "currency_code": "inr",
+    "email": null,
+    "locale": null,
+    "region_id": "reg_01M9N3HEDM5QDPR5A2NE6DJ44Q",
+    "created_at": "2026-12-12T12:27:21.864Z",
+    "updated_at": "2026-12-12T12:27:21.864Z",
+    "completed_at": null,
+    "total": 700,
+    "subtotal": 1500,
+    "tax_total": 0,
+    "discount_total": 800,
+    "discount_subtotal": 800,
+    "discount_tax_total": 0,
+    "original_total": 1500,
+    "original_tax_total": 0,
+    "item_total": 700,
+    "item_subtotal": 1500,
+    "item_tax_total": 0,
+    "item_discount_total": 800,
+    "original_item_total": 1500,
+    "original_item_subtotal": 1500,
+    "original_item_tax_total": 0,
+    "shipping_total": 0,
+    "shipping_subtotal": 0,
+    "shipping_tax_total": 0,
+    "shipping_discount_total": 0,
+    "original_shipping_tax_total": 0,
+    "original_shipping_subtotal": 0,
+    "original_shipping_total": 0,
+    "credit_line_subtotal": 0,
+    "credit_line_tax_total": 0,
+    "credit_line_total": 0,
+    "metadata": null,
+    "sales_channel_id": "sc_01M9N3E3TTCJ28G58526RE00CZ",
+    "shipping_address_id": "caaddr_01M9N3HQW65NCAAW4BEV4X7WTZ",
+    "customer_id": null,
+    "items": [
+      {
+        "id": "cali_01M9N3HQW7MH8XMD0VBX4MJ5BH",
+        "title": "Body lotion",
+        "subtitle": "Default",
+        "thumbnail": null,
+        "quantity": 3,
+        "variant_id": "variant_01M9N3HEMV4KD66Y7Y9B7HHW20",
+        "product_id": "prod_01M9N3HEH32PX4HGSXXXKWPW4D",
+        "product_title": "Body lotion",
+        "product_description": null,
+        "product_subtitle": null,
+        "product_type": null,
+        "product_type_id": null,
+        "product_collection": null,
+        "product_handle": "body-lotion",
+        "variant_sku": "LOTION-200",
+        "variant_barcode": null,
+        "variant_title": "Default",
+        "variant_option_values": null,
+        "requires_shipping": true,
+        "is_discountable": true,
+        "is_giftcard": false,
+        "is_tax_inclusive": false,
+        "is_custom_price": false,
+        "metadata": {},
+        "cart_id": "cart_01M9N3HQW5AJTZ3HWWGR890KXZ",
+        "raw_compare_at_unit_price": null,
+        "raw_unit_price": {
+          "value": "500",
+          "precision": 20
+        },
+        "created_at": "2026-12-12T12:27:21.864Z",
+        "updated_at": "2026-12-12T12:27:21.864Z",
+        "deleted_at": null,
+        "adjustments": [
+          {
+            "id": "caliadj_01M9N3HR2FW1Q2AC4N8BWK2ESJ",
+            "description": null,
+            "code": "RT-P1-B2G1-LOTION",
+            "is_tax_inclusive": false,
+            "provider_id": null,
+            "promotion_id": "promo_01M9N3HQ11NNGVW0MA50AZ1M14",
+            "metadata": null,
+            "item_id": "cali_01M9N3HQW7MH8XMD0VBX4MJ5BH",
+            "raw_amount": {
+              "value": "500",
+              "precision": 20
+            },
+            "created_at": "2026-12-12T12:27:22.064Z",
+            "updated_at": "2026-12-12T12:27:22.064Z",
+            "deleted_at": null,
+            "amount": 500,
+            "subtotal": 500,
+            "total": 500,
+            "raw_subtotal": {
+              "value": "500",
+              "precision": 20
+            },
+            "raw_total": {
+              "value": "500",
+              "precision": 20
+            }
+          },
+          {
+            "id": "caliadj_01M9N3HR2GG77EASCZ43Y1S46G",
+            "description": null,
+            "code": "RT-P2-300-OFF-1500",
+            "is_tax_inclusive": false,
+            "provider_id": null,
+            "promotion_id": "promo_01M9N3HQ38KNMT5S2JRZH9DGRZ",
+            "metadata": null,
+            "item_id": "cali_01M9N3HQW7MH8XMD0VBX4MJ5BH",
+            "raw_amount": {
+              "value": "300",
+              "precision": 20
+            },
+            "created_at": "2026-12-12T12:27:22.064Z",
+            "updated_at": "2026-12-12T12:27:22.064Z",
+            "deleted_at": null,
+            "amount": 300,
+            "subtotal": 300,
+            "total": 300,
+            "raw_subtotal": {
+              "value": "300",
+              "precision": 20
+            },
+            "raw_total": {
+              "value": "300",
+              "precision": 20
+            }
+          }
+        ],
+        "tax_lines": [],
+        "compare_at_unit_price": null,
+        "unit_price": 500,
+        "subtotal": 1500,
+        "total": 700,
+        "original_subtotal": 1500,
+        "original_total": 1500,
+        "discount_subtotal": 800,
+        "discount_tax_total": 0,
+        "discount_total": 800,
+        "tax_total": 0,
+        "original_tax_total": 0,
+        "raw_subtotal": {
+          "value": "1500",
+          "precision": 20
+        },
+        "raw_total": {
+          "value": "700",
+          "precision": 20
+        },
+        "raw_original_subtotal": {
+          "value": "1500",
+          "precision": 20
+        },
+        "raw_original_total": {
+          "value": "1500",
+          "precision": 20
+        },
+        "raw_discount_subtotal": {
+          "value": "800",
+          "precision": 20
+        },
+        "raw_discount_tax_total": {
+          "value": "0",
+          "precision": 20
+        },
+        "raw_discount_total": {
+          "value": "800",
+          "precision": 20
+        },
+        "raw_tax_total": {
+          "value": "0",
+          "precision": 20
+        },
+        "raw_original_tax_total": {
+          "value": "0",
+          "precision": 20
+        },
+        "product": {
+          "id": "prod_01M9N3HEH32PX4HGSXXXKWPW4D",
+          "collection_id": null,
+          "type_id": null,
+          "categories": [],
+          "tags": []
+        }
+      }
+    ],
+    "shipping_methods": [],
+    "shipping_address": {
+      "id": "caaddr_01M9N3HQW65NCAAW4BEV4X7WTZ",
+      "first_name": null,
+      "last_name": null,
+      "company": null,
+      "address_1": null,
+      "address_2": null,
+      "city": null,
+      "postal_code": null,
+      "country_code": "in",
+      "province": null,
+      "phone": null
+    },
+    "billing_address": null,
+    "credit_lines": [],
+    "region": {
+      "id": "reg_01M9N3HEDM5QDPR5A2NE6DJ44Q",
+      "name": "India (synthetic)",
+      "currency_code": "inr",
+      "automatic_taxes": false,
+      "countries": [
+        {
+          "iso_2": "in",
+          "iso_3": "ind",
+          "num_code": "356",
+          "name": "INDIA",
+          "display_name": "India",
+          "region_id": "reg_01M9N3HEDM5QDPR5A2NE6DJ44Q",
+          "metadata": null,
+          "created_at": "2026-12-12T12:25:10.110Z",
+          "updated_at": "2026-12-12T12:27:12.187Z",
+          "deleted_at": null
+        }
+      ]
+    },
+    "promotions": [
+      {
+        "id": "promo_01M9N3HQ11NNGVW0MA50AZ1M14",
+        "code": "RT-P1-B2G1-LOTION",
+        "is_automatic": true,
+        "is_tax_inclusive": false,
+        "limit": null,
+        "used": 0,
+        "type": "buyget",
+        "status": "active",
+        "campaign_id": null,
+        "campaign": null,
+        "application_method": {
+          "value": 100,
+          "type": "percentage",
+          "currency_code": null,
+          "id": "proappmet_01M9N3HQ11S00X0XVVNCRQ80NF"
+        },
+        "metadata": null,
+        "created_at": "2026-12-12T12:27:20.994Z",
+        "updated_at": "2026-12-12T12:27:20.994Z",
+        "deleted_at": null
+      },
+      {
+        "id": "promo_01M9N3HQ38KNMT5S2JRZH9DGRZ",
+        "code": "RT-P2-300-OFF-1500",
+        "is_automatic": true,
+        "is_tax_inclusive": false,
+        "limit": null,
+        "used": 0,
+        "type": "standard",
+        "status": "active",
+        "campaign_id": null,
+        "campaign": null,
+        "application_method": {
+          "value": 300,
+          "type": "fixed",
+          "currency_code": "inr",
+          "id": "proappmet_01M9N3HQ391RV4C36G9BK89QB6"
+        },
+        "metadata": null,
+        "created_at": "2026-12-12T12:27:21.065Z",
+        "updated_at": "2026-12-12T12:27:21.065Z",
+        "deleted_at": null
+      }
+    ]
+  }
+}

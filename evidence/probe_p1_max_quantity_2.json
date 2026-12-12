@@ -1,0 +1,56 @@
+{
+  "3": {
+    "item_quantities": {
+      "Body lotion": 3
+    },
+    "item_subtotal": 1500,
+    "subtotal": 1500,
+    "discount_total": 800,
+    "total": 700,
+    "promotions": [
+      "RT-P1-B2G1-LOTION",
+      "RT-P2-300-OFF-1500"
+    ],
+    "adjustments": [
+      {
+        "item": "Body lotion",
+        "qty": 3,
+        "code": "RT-P1-B2G1-LOTION",
+        "amount": 500
+      },
+      {
+        "item": "Body lotion",
+        "qty": 3,
+        "code": "RT-P2-300-OFF-1500",
+        "amount": 300
+      }
+    ]
+  },
+  "6": {
+    "item_quantities": {
+      "Body lotion": 6
+    },
+    "item_subtotal": 3000,
+    "subtotal": 3000,
+    "discount_total": 1300,
+    "total": 1700,
+    "promotions": [
+      "RT-P1-B2G1-LOTION",
+      "RT-P2-300-OFF-1500"
+    ],
+    "adjustments": [
+      {
+        "item": "Body lotion",
+        "qty": 6,
+        "code": "RT-P1-B2G1-LOTION",
+        "amount": 1000
+      },
+      {
+        "item": "Body lotion",
+        "qty": 6,
+        "code": "RT-P2-300-OFF-1500",
+        "amount": 300
+      }
+    ]
+  }
+}
