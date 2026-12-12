@@ -67,6 +67,13 @@ Append during the build. Entry format:
 - A free LLM proposed the "switch to `total`" fix that the probes had already shown cannot work. The engine replay said not_fixed. This is good demo material: the LLM suggests, the engine decides.
 - Reuse next hackathon: show the model-side prediction next to the approve button, so the human sees "predicted not to block" before approving.
 
+### 2026-12-12 late night | UI revamp (guided story)
+- Problem: the first UI was a generic table dashboard. Correct, but a first-time viewer could not tell what it did or where the AI was.
+- Fix: one guided screen with five steps, plain language from deterministic templates (no LLM in the explanations, so no invented numbers), till-receipt comparison, a red price tag on the leaking basket, a visible agent feed, and the AI fix shown as a card with an approve button. Evidence sits behind "Show evidence" and the Expert view.
+- Small backend support made it possible: a per-basket progress event during the scan, so tiles fill in live with real engine results.
+- Time lost: none, but about 1.5 h spent that L2 did not get.
+- Reuse next hackathon: build the story screen first and the expert tables second. Judges watch a 3-minute video; the story screen is the demo.
+
 ## Retrospective (fill at the end)
 - What we would do differently:
 - Registry concepts used:

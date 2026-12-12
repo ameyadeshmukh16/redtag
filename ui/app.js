@@ -373,9 +373,11 @@ async function pageReport(id) {
 // ------------------------------------------------------------------ router
 async function route() {
   const [, page, id] = (location.hash || "#/").split("/");
-  const pages = { "": pageOverview, scans: pageScans, scan: pageScan, finding: pageFinding, fix: pageFix, run: pageRun, report: pageReport };
+  const pages = { "": pageStory, expert: pageOverview, scans: pageScans, scan: pageScan, finding: pageFinding, fix: pageFix, run: pageRun, report: pageReport };
+  document.body.classList.remove("story-mode");
+  document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("on", (a.getAttribute("href") === "#/") === !page));
   try {
-    await (pages[page] || pageOverview)(id && decodeURIComponent(id));
+    await (pages[page] || pageStory)(id && decodeURIComponent(id));
     window.scrollTo(0, 0);
   } catch (e) {
     $app.innerHTML = `<p class="bad">${esc(e.message)}</p>`;

@@ -28,6 +28,17 @@ def _noop(stage: str, info: dict) -> None:
     pass
 
 
+def basket_outcome(items: dict, run_id, receipt, a) -> dict:
+    """Compact per-basket result for the story UI (engine numbers + intended comparison)."""
+    return {
+        "items": items, "basket_key": basket_key(items), "run_id": run_id, "status": a.status,
+        "engine_paid": receipt.total, "intended_paid": a.intended_receipt.total if a.intended_receipt else None,
+        "engine_contribution": a.engine.contribution,
+        "intended_contribution": a.intended.contribution if a.intended else None,
+        "discounts": receipt.discount_by_code(),
+    }
+
+
 def make_adapter(sc: Scenario) -> EngineAdapter:
     from redtag.adapter.medusa import MedusaAdapter
 
@@ -81,6 +92,7 @@ def run_scan(sc: Scenario, adapter: EngineAdapter, store: Store, *, sync: bool =
             continue
         a = assess_receipt(sc, r.run.receipt)
         counts[a.status] += 1
+        progress("basket", basket_outcome(r.items, r.run_id, r.run.receipt, a))
         if a.status != "finding_candidate":
             continue
         replay = adapter.create_cart(r.items, config_hash=engine_hash)

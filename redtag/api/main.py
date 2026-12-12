@@ -123,6 +123,55 @@ def overview():
             "scans": store.list_scans(20)}
 
 
+# ------------------------------------------------------------------ story (guided UI)
+def _story_scan(sid: str, sc: Scenario) -> dict:
+    from redtag.adapter.base import Receipt
+    from redtag.assess.explain import explain_finding
+    from redtag.assess.findings import assess_receipt
+    from redtag.scan import basket_outcome
+
+    s = store.get_scan(sid)
+    summ = s["summary"] or {}
+    baskets = []
+    for r in store.list_runs(sid, "enumeration"):
+        rec = Receipt.model_validate(r["receipt"])
+        baskets.append(basket_outcome(r["basket"], r["id"], rec, assess_receipt(sc, rec)))
+    baskets.sort(key=lambda b: (sum(b["items"].values()), b["basket_key"]))
+    findings = [{**f, "explain": explain_finding(sc, f)} for f in store.list_findings(sid)]
+    return {"id": sid, "status": s["status"], "started_at": s["started_at"], "engine_version": s["engine_version"],
+            "config_hash": s["config_hash"], "duration_s": summ.get("duration_s"),
+            "semantics": summ.get("semantics", {}), "counts": summ.get("assessment_counts", {}),
+            "known_good_baseline": summ.get("known_good_baseline", []), "baskets": baskets,
+            "findings": findings, "fixes": store.list_fixes(sid)}
+
+
+@app.get("/api/story")
+def story(scan_id: str | None = None):
+    from redtag.assess.explain import intent_plain, promo_detail, promo_title
+
+    sc = scenario()
+    if scan_id is None:
+        done = [s for s in store.list_scans(20) if s["status"] == "completed" and s["scenario"] == sc.scenario]
+        scan_id = done[0]["id"] if done else None
+    unsupported = ["usage limits and budgets", "returns and refunds", "customer groups", "channels and dates",
+                   "loyalty and store credit"]
+    return {
+        "engine": engine_status(),
+        "readonly": READONLY,
+        "scenario": {
+            "name": sc.scenario, "synthetic": sc.synthetic, "currency": sc.region.currency_code,
+            "catalogue": [c.model_dump() for c in sc.catalogue],
+            "promotions": [{"key": p.key, "code": p.code, "type": p.type, "title": promo_title(sc, p), "detail": promo_detail(sc, p)}
+                           for p in sc.promotions],
+            "intent_note": intent_plain(sc), "intent_note_raw": sc.declared_intent.note,
+            "known_good": [b.model_dump() for b in sc.declared_intent.known_good_baskets],
+            "bounds": sc.bounds.model_dump(), "skus": sc.scope_skus(),
+            "not_checked": unsupported,
+        },
+        "scan": _story_scan(scan_id, sc) if scan_id else None,
+    }
+
+
 # ------------------------------------------------------------------ scans
 @app.post("/api/scans")
 def start_scan():

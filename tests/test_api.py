@@ -58,3 +58,42 @@ def test_decision_and_apply_gate(client):
     r = c.post(f"/api/fixes/{xid}/decision", json={"decision": "approve", "by": "Ameya"})
     assert r.status_code == 200 and r.json()["fix"]["status"] == "approved"
     assert c.post(f"/api/fixes/{xid}/apply").status_code == 503  # read-only: engine not connected
+
+
+BANNED = ("certified", "guaranteed", "no exploit exists", "race condition", "unique")
+
+
+def test_story_without_scan_is_plain(client):
+    c, _ = client
+    s = c.get("/api/story").json()
+    assert s["scan"] is None and s["engine"]["online"] is False
+    titles = [p["title"] for p in s["scenario"]["promotions"]]
+    assert titles == ["Buy 2, get 1 free (body lotion)", "₹300 off orders of ₹1,500+"]
+    assert "after free items" in s["scenario"]["intent_note"]
+    assert c.get("/static/story.js").status_code == 200 and c.get("/static/story.css").status_code == 200
+
+
+def test_explain_finding_worked_example():
+    from redtag.assess.explain import explain_finding, intent_plain
+    from redtag.model.rules import Scenario
+    import json, pathlib
+
+    sc = Scenario.model_validate(json.loads(pathlib.Path("engine/medusa/seed/worked_example.json").read_text(encoding="utf-8")))
+    f = {"engine_receipt": {"subtotal": 1500, "total": 700, "adjustments": [
+            {"code": "RT-P1-B2G1-LOTION", "amount": 500, "item": "x"}, {"code": "RT-P2-300-OFF-1500", "amount": 300, "item": "x"}]},
+         "intended_receipt": {"total": 1000}, "confirmed_loss": 50, "engine_contribution": {"contribution": -50},
+         "unexpected_promotions": ["RT-P2-300-OFF-1500"]}
+    ex = explain_finding(sc, f)
+    assert ex["headline"] == "Customer should pay ₹1,000. Medusa charged ₹700."
+    assert ex["impact"] == "You lose ₹50 on every order like this."
+    assert "₹1,000" in ex["why"] and "₹1,500" in ex["why"]
+    text = " ".join([*ex.values(), intent_plain(sc)]).lower()
+    assert not any(b in text for b in BANNED)
+
+
+def test_ui_has_no_banned_words():
+    import pathlib
+
+    for p in ("ui/story.js", "ui/app.js", "ui/index.html"):
+        t = pathlib.Path(p).read_text(encoding="utf-8").lower()
+        assert not any(b in t for b in BANNED), p
