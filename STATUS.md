@@ -1,7 +1,7 @@
 # STATUS
 
 **Pinned engine:** Medusa v2 **2.23.2** (all `@medusajs/*` packages pinned to 2.23.2 in `engine/medusa/app/apps/backend/package.json`), Postgres 16 (docker compose), Node 24.18, no Redis (in-memory modules).
-**Current layer:** L2 depth, all six steps done (awaiting Ameya's L2 gate). L1 approved 13 Dec after a live click-through. 98 tests green (incl. live Medusa). UI: `uvicorn redtag.api.main:app --port 8080`. Run a scan with `python -m redtag.scan`.
+**Current layer:** L3 breadth next. L2 approved by Ameya 13 Dec (~05:20 IST) after a live click-through and report review; L1 approved 13 Dec. 98 tests green (incl. live Medusa). UI: `uvicorn redtag.api.main:app --port 8080`. Run a scan with `python -m redtag.scan`.
 
 ## L2 progress
 | Step | Status | Notes |
