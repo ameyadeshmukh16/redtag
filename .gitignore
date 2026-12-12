@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.db
+*.sqlite
+.pytest_cache/
+node_modules/
+engine/medusa/app/.medusa/
+engine/medusa/app/build/
+dist/
+.DS_Store
