@@ -235,11 +235,68 @@ class MedusaAdapter(EngineAdapter):
         self.products(refresh=True)
         return handle
 
-    def add_temp_promotion(self, p: Promotion) -> str:
-        """Create a probe promotion (code must start with <prefix>PROBE-). Returns its engine id."""
+    def add_temp_promotion(self, p: Promotion, limit: int | None = None) -> str:
+        """Create a probe promotion (code must start with <prefix>PROBE-). Returns its engine id.
+        `limit` is Medusa's promotion usage limit (code promotions only)."""
         if not p.code.startswith(self.managed_prefix + "PROBE-"):
             raise MedusaError("temporary promotions must use the PROBE- code prefix")
-        return self._a("POST", "/admin/promotions", self._create_body(p))["promotion"]["id"]
+        body = self._create_body(p)
+        if limit is not None:
+            body["limit"] = limit
+        return self._a("POST", "/admin/promotions", body)["promotion"]["id"]
+
+    def promotion_usage(self, code: str) -> dict:
+        """Medusa's own usage counter for a promotion: {'limit', 'used'}."""
+        ps = self._a("GET", "/admin/promotions", params={"code": code, "fields": "id,code,limit,used"})["promotions"]
+        p = next((x for x in ps if x["code"] == code), None)
+        if p is None:
+            raise MedusaError(f"no promotion {code}")
+        return {"limit": p.get("limit"), "used": p.get("used")}
+
+    # ---------------------------------------------------------- checkout (in-flight redemption test, S7 flow)
+    _ADDR = {"first_name": "Synthetic", "last_name": "Buyer", "address_1": "1 Test Rd", "city": "Pune",
+             "postal_code": "411001", "country_code": "in"}
+
+    def cart_with_code(self, items: dict[str, int], code: str) -> dict:
+        """Create a checkout-ready cart and enter a promotion code. Returns what the cart shows."""
+        prods = self.products()
+        t0 = utcnow()
+        cart = self._s("POST", "/store/carts", {
+            "region_id": self.region_id(), "email": "synthetic-buyer@example.com",
+            "shipping_address": self._ADDR, "billing_address": self._ADDR,
+            "items": [{"variant_id": prods[h]["variant_id"], "quantity": q} for h, q in sorted(items.items()) if q > 0],
+        })["cart"]
+        self._s("POST", f"/store/carts/{cart['id']}/promotions", {"promo_codes": [code]})
+        r = self.get_cart_totals(cart["id"])
+        disc = sum(a.amount for a in r.adjustments if a.code == code)
+        return {"cart_id": cart["id"], "applied": disc > 0, "discount": disc, "total": r.total,
+                "created_at": t0, "applied_at": utcnow()}
+
+    def complete_cart(self, cart_id: str, code: str) -> dict:
+        """Shipping (first option), system payment, complete. Returns whether an order exists and carries `code`."""
+        t0 = utcnow()
+        try:
+            opts = self._s("GET", "/store/shipping-options", params={"cart_id": cart_id})["shipping_options"]
+            self._s("POST", f"/store/carts/{cart_id}/shipping-methods", {"option_id": opts[0]["id"]})
+            pc = self._s("POST", "/store/payment-collections", {"cart_id": cart_id})["payment_collection"]
+            self._s("POST", f"/store/payment-collections/{pc['id']}/payment-sessions", {"provider_id": "pp_system_default"})
+            res = self._s("POST", f"/store/carts/{cart_id}/complete")
+        except MedusaError as e:
+            return {"cart_id": cart_id, "completed": False, "order_id": None, "order_has_code": False,
+                    "order_discount": 0.0, "error": str(e)[:400], "started_at": t0, "finished_at": utcnow()}
+        if res.get("type") != "order":
+            err = res.get("error") or {}
+            return {"cart_id": cart_id, "completed": False, "order_id": None, "order_has_code": False,
+                    "order_discount": 0.0, "error": str(err.get("message") or err)[:400],
+                    "started_at": t0, "finished_at": utcnow()}
+        oid = res["order"]["id"]
+        order = self._a("GET", f"/admin/orders/{oid}",
+                        params={"fields": "id,total,discount_total,*items,*items.adjustments"})["order"]
+        disc = sum(float(a["amount"]) for it in order.get("items") or [] for a in it.get("adjustments") or []
+                   if a.get("code") == code)
+        return {"cart_id": cart_id, "completed": True, "order_id": oid, "order_has_code": disc > 0,
+                "order_discount": disc, "order_total": float(order.get("total") or 0), "error": None,
+                "started_at": t0, "finished_at": utcnow()}
 
     def delete_promotion(self, code: str) -> None:
         for raw in self._raw_promotions():

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import html
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -35,16 +36,17 @@ UNSUPPORTED_SEMANTICS = [
     "shipping-method promotions",
     "tax-inclusive promotions (is_tax_inclusive)",
     "customer, customer-group, region, channel and date rules",
-    "campaign budgets and usage limits (in-flight exposure test is planned for L2)",
+    "campaign spend budgets and per-customer limits (the in-flight test covers a promotion usage limit only)",
     "returns, cancellations and refunds",
     "multiple currencies in one scan",
 ]
 COVERAGE = [  # brief section 5.2: (class, status in this build, examples, why / plan)
     ("Order of operations", "implemented",
      "threshold checked before or after item discounts; line versus basket discounts; rounding; priority", ""),
-    ("Limits and concurrency", "unsupported",
+    ("Limits and concurrency", "partial",
      "usage and spend budgets, one-use limits, simultaneous redemptions, retries",
-     "not built yet: an in-flight redemption exposure test against the declared campaign policy is planned"),
+     "in-flight redemption exposure test of a promotion usage limit (python -m redtag.execute.inflight); "
+     "spend budgets, per-customer limits and retries are not covered"),
     ("Reversals", "unsupported", "partial returns, cancellations, free-gift recovery, refund versus declared policy",
      "not built in this build; partial return and gift recovery are on the roadmap"),
     ("Eligibility and identity", "unsupported", "new-customer rules, customer groups, household identity",
@@ -66,7 +68,7 @@ OOO_CHECKS = [
 
 
 def coverage_matrix(semantics: list[dict], search: dict, z_scan: dict | None, agreement: dict | None,
-                    findings: list[dict], ooo_label: str) -> list[dict]:
+                    findings: list[dict], ooo_label: str, inflight: dict | None = None) -> list[dict]:
     learned = {x["name"]: x for x in semantics}
     checks = []
     for check, probe in OOO_CHECKS:
@@ -90,6 +92,12 @@ def coverage_matrix(semantics: list[dict], search: dict, z_scan: dict | None, ag
                          "this_scan": f"run: {'; '.join(methods)}", "label": ooo_label,
                          "findings": n, "checks": checks,
                          "note": "" if settled else "one or more checks were not settled by a probe in this scan"})
+        elif cls == "Limits and concurrency" and inflight:
+            s = inflight["setup"]
+            rows.append({"class": cls, "status": status, "examples": examples,
+                         "this_scan": f"run: in-flight redemption exposure test, {s['runs']} runs x {s['carts_per_run']} "
+                                      f"carts, {s['parallel_clients']} parallel clients",
+                         "label": inflight["label"], "findings": 0, "checks": [], "note": why})
         else:
             rows.append({"class": cls, "status": status, "examples": examples, "this_scan": "not covered in this scan",
                          "label": "not covered", "findings": 0, "checks": [], "note": why})
@@ -240,6 +248,7 @@ def build_report(store: Store, scan_id: str, sc: Scenario) -> dict:
 
     reproduced = [f for f in findings if f["reproduced"]]
     z_scan = s.get("z3")
+    inflight = s.get("inflight")
     claim_fix = next((fx for fx, _ in best.values()
                       if fx["status"] in ("fixed", "candidate_change") and not fx.get("rolled_back")
                       and exhaustive_in_model((fx.get("regression") or {}).get("z3"))), None)
@@ -315,16 +324,27 @@ def build_report(store: Store, scan_id: str, sc: Scenario) -> dict:
             "confirmed_loss_per_reproduced_basket": [
                 {"finding_id": f["id"], "basket": f["basket"], "confirmed_loss": f["confirmed_loss"],
                  "shortfall_vs_intent": f["shortfall_vs_intent"]} for f in reproduced],
-            "maximum_exposure_within_tested_limits": "not measured in this scan (in-flight exposure test planned for L2)",
+            "maximum_exposure_within_tested_limits": (
+                {"value": inflight["max_exposure_within_tested_limits"],
+                 "basis": f"discount on completed orders beyond the usage budget of {inflight['declared_policy']['usage_budget']}, "
+                          f"highest of {inflight['setup']['runs']} in-flight runs ({inflight['setup']['carts_per_run']} carts each)"}
+                if inflight else "not measured in this scan (run python -m redtag.execute.inflight)"),
             "estimated_campaign_exposure": "not estimated in this scan (demand model planned for L3)",
         },
         "sampled_agreement": _agreement(s.get("agreement"), version),
-        "coverage_matrix": coverage_matrix(semantics, search, z_scan, s.get("agreement"), findings, ooo_this_scan),
-        "not_covered_classes": [c for c, *_ in COVERAGE if c != "Order of operations"],
+        "coverage_matrix": coverage_matrix(semantics, search, z_scan, s.get("agreement"), findings, ooo_this_scan,
+                                           inflight),
+        "inflight": {k: v for k, v in inflight.items() if k != "per_cart"} if inflight else
+                    {"status": "not covered in this scan"},
+        "not_covered_classes": [c for c, *_ in COVERAGE if c != "Order of operations"
+                                and not (c == "Limits and concurrency" and inflight)],
         "claims": [
             "Findings are engine-confirmed: every number in a receipt is copied from the engine's response.",
             search_claim,
             *witness_claims,
+            *([f"In-flight redemption exposure test ({inflight['setup']['runs']} runs, {inflight['setup']['carts_per_run']} "
+               f"carts each, usage budget {inflight['declared_policy']['usage_budget']}): {inflight['label']}. It measures "
+               f"promotion application and order completion on this engine for these runs only."] if inflight else []),
             "Classes and semantics marked not covered or unsupported were not checked.",
             "The LLM drafted fix suggestions only; fix status comes from replay on the engine.",
         ],
@@ -469,9 +489,40 @@ def render_html(r: dict) -> str:
     a("<tr><th>Confirmed loss per reproduced basket</th><td>" + ("; ".join(
         f"{_e(_kv(x['basket']).replace('₹', ''))}: {_money(x['confirmed_loss'])} (shortfall vs intent {_money(x['shortfall_vs_intent'])})"
         for x in m["confirmed_loss_per_reproduced_basket"]) or "none") + "</td></tr>")
-    a(f"<tr><th>Maximum exposure within tested limits</th><td>{_e(m['maximum_exposure_within_tested_limits'])}</td></tr>")
+    mx = m["maximum_exposure_within_tested_limits"]
+    a(f"<tr><th>Maximum exposure within tested limits</th><td>"
+      + (f"{_money(mx['value'])} <span class='mute'>({_e(mx['basis'])})</span>" if isinstance(mx, dict) else _e(mx))
+      + "</td></tr>")
     a(f"<tr><th>Estimated campaign exposure</th><td>{_e(m['estimated_campaign_exposure'])}</td></tr></table>")
     a(f"<p class='mute'>{_e(m['note'])}</p>")
+
+    fl = r["inflight"]
+    a("<h2>In-flight redemption exposure test</h2>")
+    if fl.get("status") == "not covered in this scan":
+        a("<p>Not covered in this scan.</p>")
+    else:
+        dp, su = fl["declared_policy"], fl["setup"]
+        a(f"<p>A test code promotion ({_money(su['discount'])} off) with a usage budget of {_e(dp['usage_budget'])} "
+          f"(declared cap: {_e(dp['cap_type'])}) was entered in {_e(su['carts_per_run'])} carts by "
+          f"{_e(su['parallel_clients'])} parallel clients before any checkout, then every cart checked out at once. "
+          f"Result: <b>{_e(fl['label'])}</b>. Scope: {_e(fl['scope'])}.</p>")
+        a("<table><tr><th>Run</th><th>Carts showing the discount</th><th>Orders completed</th>"
+          "<th>Orders with the discount</th><th>Medusa usage counter</th><th>Shown, then refused at checkout</th>"
+          "<th>Shown, then charged the full price</th><th>Result</th></tr>")
+        for i, x in enumerate(fl["runs"], 1):
+            cls = "ok" if x["status"] == "expected_in_flight_validity" else "bad"
+            a(f"<tr><td>{i}</td><td>{x['applied_in_carts']}</td><td>{x['completed_orders']}</td>"
+              f"<td>{x['completed_with_code']}</td><td>{_e(x['engine_used_counter'])}</td>"
+              f"<td>{x.get('shown_then_refused_at_checkout', '–')}</td><td>{x.get('shown_then_completed_at_higher_price', '–')}</td>"
+              f"<td class='{cls}'>{_e(x['label'])}</td></tr>")
+        a("</table>")
+        paid_more = (fl["range"].get("shown_then_completed_at_higher_price") or [0, 0])[1]
+        if paid_more:
+            a(f"<p class='warn'>Observation (customer side, not part of the classification): in each run some carts showed "
+              f"the discount, then completed at the full price after the budget ran out (up to {paid_more} per run). The "
+              f"merchant gave no discount beyond the budget, but those customers paid more than their cart showed.</p>")
+        for e in sorted({re.sub(r"cart_[A-Z0-9]+", "cart_…", e) for x in fl["runs"] for e in x.get("distinct_errors", [])})[:2]:
+            a(f"<p class='mute'>Engine response at checkout: <code>{_e(e)}</code></p>")
 
     ag = r["sampled_agreement"]
     a("<h2>Sampled model-to-engine agreement</h2>")

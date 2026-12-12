@@ -94,6 +94,12 @@ Append during the build. Entry format:
 - Spreading a fixed order discount over several lines is non-linear for Z3. It still solves at these bounds, and an `unknown` result is reported as no claim.
 - Reuse next hackathon: read the engine's own source in node_modules when the model and the engine disagree; it settled the question in minutes. Build the agreement check before trusting any solver claim.
 
+### 2026-12-13 | L2 step 4: in-flight redemption exposure test
+- Medusa 2.23 has a promotion `limit` (code promotions only; automatic ones are rejected) and enforces it at checkout under a row lock: 3 runs x 130 parallel carts always gave exactly 100 orders with the code and a counter of 100.
+- Surprise worth reporting: carts beyond the budget split 12 / 18 between "refused at checkout" and "completed at full price without the code" (the cart showed ₹450, the order charged ₹500). The merchant is protected; the customer is not told. It is reported as an observation, outside the approved classification.
+- A smoke run (5 carts, budget 3) before the 390-cart run caught nothing, but it cost 10 s and checked the whole S7 checkout path first.
+- Reuse next hackathon: separate "cart shows" from "order carries" in every promotion test; they differ exactly at the limit.
+
 ## Retrospective (fill at the end)
 - What we would do differently:
 - Registry concepts used:

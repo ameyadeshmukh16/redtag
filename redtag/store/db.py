@@ -84,6 +84,15 @@ class Store:
         self._exec("UPDATE scans SET finished_at=?, status=?, summary=? WHERE id=?",
                    (now(), status, _j(summary), scan_id))
 
+    def update_summary(self, scan_id: str, key: str, value: Any) -> None:
+        """Attach a later result (e.g. the in-flight test) to a finished scan's summary."""
+        scan = self.get_scan(scan_id)
+        if scan is None:
+            raise KeyError(scan_id)
+        summary = scan["summary"] or {}
+        summary[key] = value
+        self._exec("UPDATE scans SET summary=? WHERE id=?", (_j(summary), scan_id))
+
     def get_scan(self, scan_id: str) -> dict | None:
         r = self.db.execute("SELECT * FROM scans WHERE id=?", (scan_id,)).fetchone()
         return self._row(r, ("bounds", "summary")) if r else None
