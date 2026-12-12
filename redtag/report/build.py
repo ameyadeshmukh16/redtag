@@ -39,14 +39,61 @@ UNSUPPORTED_SEMANTICS = [
     "returns, cancellations and refunds",
     "multiple currencies in one scan",
 ]
-COVERAGE = [  # brief section 5.2; status reflects what this build has implemented so far
-    ("Order of operations", "implemented", "threshold before/after item discounts, buy-get vs cart total, rounding probe"),
-    ("Limits and concurrency", "planned", "in-flight redemption exposure test against the declared campaign policy (L2)"),
-    ("Reversals", "planned (partial)", "partial return and free-gift recovery (L3, if Medusa's return flow allows it)"),
-    ("Eligibility and identity", "unsupported", "new-customer rules, customer groups, household identity"),
-    ("Scope and context", "unsupported", "channel or store mismatch, excluded SKUs, date and time-zone boundaries"),
-    ("Cross-program", "unsupported", "loyalty, employee discounts, vendor-funded offers, store credit"),
+COVERAGE = [  # brief section 5.2: (class, status in this build, examples, why / plan)
+    ("Order of operations", "implemented",
+     "threshold checked before or after item discounts; line versus basket discounts; rounding; priority", ""),
+    ("Limits and concurrency", "unsupported",
+     "usage and spend budgets, one-use limits, simultaneous redemptions, retries",
+     "not built yet: an in-flight redemption exposure test against the declared campaign policy is planned"),
+    ("Reversals", "unsupported", "partial returns, cancellations, free-gift recovery, refund versus declared policy",
+     "not built in this build; partial return and gift recovery are on the roadmap"),
+    ("Eligibility and identity", "unsupported", "new-customer rules, customer groups, household identity",
+     "unsupported in this build"),
+    ("Scope and context", "unsupported", "channel or store mismatch, excluded SKUs, date and time-zone boundaries",
+     "unsupported in this build"),
+    ("Cross-program", "unsupported", "loyalty, employee discounts, vendor-funded offers, store credit",
+     "unsupported in this build (Medusa has no native loyalty)"),
 ]
+
+# Order of operations, broken into the brief's checks: (check, probe that settles it, how the search covers it)
+OOO_CHECKS = [
+    ("threshold checked before or after item discounts", "threshold_basis"),
+    ("line versus basket discounts (application order)", "standard_order"),
+    ("rounding", "rounding"),
+    ("priority between promotions (Medusa: buy-get first, then by application value)", "standard_order"),
+    ("same basket in one call versus several calls", "single_vs_across_calls"),
+]
+
+
+def coverage_matrix(semantics: list[dict], search: dict, z_scan: dict | None, agreement: dict | None,
+                    findings: list[dict], ooo_label: str) -> list[dict]:
+    learned = {x["name"]: x for x in semantics}
+    checks = []
+    for check, probe in OOO_CHECKS:
+        x = learned.get(probe)
+        tested = bool(x) and x["value"] not in ("untested", "differs")
+        checks.append({"check": check, "probe": probe, "value": x["value"] if x else "not run",
+                       "run_ids": x["run_ids"] if x else [], "status": "tested" if tested else "not settled"})
+    methods = [f"bounded enumeration ({search.get('candidates')} baskets on the engine)"]
+    if z_scan and z_scan.get("modelled"):
+        methods.append(f"Z3 model ({z_scan.get('solver')})")
+    elif z_scan:
+        methods.append(f"Z3 not applicable: {z_scan.get('unsupported_reason')}")
+    if agreement and agreement.get("status") == "run":
+        methods.append(f"sampled agreement {agreement['agree']}/{agreement['distinct_cases']}")
+    rows = []
+    for cls, status, examples, why in COVERAGE:
+        if cls == "Order of operations":
+            settled = all(c["status"] == "tested" for c in checks)
+            n = sum(1 for f in findings if f["class"] == "order_of_operations")
+            rows.append({"class": cls, "status": status if settled else "partial", "examples": examples,
+                         "this_scan": f"run: {'; '.join(methods)}", "label": ooo_label,
+                         "findings": n, "checks": checks,
+                         "note": "" if settled else "one or more checks were not settled by a probe in this scan"})
+        else:
+            rows.append({"class": cls, "status": status, "examples": examples, "this_scan": "not covered in this scan",
+                         "label": "not covered", "findings": 0, "checks": [], "note": why})
+    return rows
 
 
 Z3_SUBSET = [
@@ -207,11 +254,11 @@ def build_report(store: Store, scan_id: str, sc: Scenario) -> dict:
                                       sc.declared_intent.margin_floor))
     scan_exhaustive = exhaustive_in_model(z_scan)
     if claim_fix:
-        ooo_this_scan = f"run; {EXHAUSTIVE} after fix {claim_fix['id']} (heuristic before it)"
+        ooo_this_scan = f"{EXHAUSTIVE} after fix {claim_fix['id']} (heuristic before it)"
     elif scan_exhaustive:
-        ooo_this_scan = f"run; {EXHAUSTIVE}"
+        ooo_this_scan = EXHAUSTIVE
     else:
-        ooo_this_scan = "run (heuristic)"
+        ooo_this_scan = "heuristic"
     if claim_fix or scan_exhaustive:
         where = f"after fix {claim_fix['id']}" if claim_fix else "for the configuration as scanned"
         search_claim = (f"Order of operations is {EXHAUSTIVE} {where}: Z3 returned unsat for 'contribution below the "
@@ -272,10 +319,8 @@ def build_report(store: Store, scan_id: str, sc: Scenario) -> dict:
             "estimated_campaign_exposure": "not estimated in this scan (demand model planned for L3)",
         },
         "sampled_agreement": _agreement(s.get("agreement"), version),
-        "coverage_matrix": [{"class": c, "status": st, "examples": ex,
-                             "this_scan": ooo_this_scan if c == "Order of operations" else "not covered in this scan"}
-                            for c, st, ex in COVERAGE],
-        "not_covered_classes": [c for c, _, _ in COVERAGE if c != "Order of operations"],
+        "coverage_matrix": coverage_matrix(semantics, search, z_scan, s.get("agreement"), findings, ooo_this_scan),
+        "not_covered_classes": [c for c, *_ in COVERAGE if c != "Order of operations"],
         "claims": [
             "Findings are engine-confirmed: every number in a receipt is copied from the engine's response.",
             search_claim,
@@ -454,10 +499,21 @@ def render_html(r: dict) -> str:
         else:
             a("<p class='ok'>No disagreements in the sample.</p>")
 
-    a("<h2>Coverage matrix</h2><table><tr><th>Class</th><th>This build</th><th>This scan</th><th>Examples</th></tr>")
+    a("<h2>Coverage matrix</h2><table><tr><th>Class</th><th>This build</th><th>This scan</th><th>Search label</th>"
+      "<th>Findings</th><th>Examples</th></tr>")
     for c in r["coverage_matrix"]:
-        a(f"<tr><td>{_e(c['class'])}</td><td>{_e(c['status'])}</td><td>{_e(c['this_scan'])}</td><td class='mute'>{_e(c['examples'])}</td></tr>")
+        st_cls = {"implemented": "ok", "partial": "warn"}.get(c["status"], "mute")
+        a(f"<tr><td><b>{_e(c['class'])}</b></td><td><span class='pill {st_cls}'>{_e(c['status'])}</span></td>"
+          f"<td>{_e(c['this_scan'])}{('<br><span class=mute>' + _e(c['note']) + '</span>') if c.get('note') else ''}</td>"
+          f"<td>{_e(c['label'])}</td><td>{_e(c['findings'])}</td><td class='mute'>{_e(c['examples'])}</td></tr>")
     a("</table>")
+    ooo = next((c for c in r["coverage_matrix"] if c["checks"]), None)
+    if ooo:
+        a("<table><tr><th>Order of operations: check</th><th>Probe</th><th>Learned value</th><th>Status</th></tr>")
+        for k in ooo["checks"]:
+            a(f"<tr><td>{_e(k['check'])}</td><td><code>{_e(k['probe'])}</code> <span class='mute'>(runs {_e(k['run_ids'])})</span></td>"
+              f"<td><code>{_e(k['value'])}</code></td><td class='{'ok' if k['status'] == 'tested' else 'warn'}'>{_e(k['status'])}</td></tr>")
+        a("</table>")
 
     a("<h2>Supported rule types and unsupported semantics</h2><div class='grid'><div class='card'><h4>Modelled</h4><ul>"
       + "".join(f"<li>{_e(x)}</li>" for x in r["supported_rule_types"]) + "</ul></div><div class='card'><h4>Not covered in this scan</h4><ul>"

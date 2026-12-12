@@ -69,6 +69,17 @@ def test_report_from_live_scan_and_fix(tmp_path):
     m = r["money"]
     assert m["confirmed_loss_per_reproduced_basket"][0]["confirmed_loss"] == 50
     assert isinstance(m["maximum_exposure_within_tested_limits"], str)  # not measured yet; never summed
+    # L2 step 6: coverage matrix, six classes from brief 5.2, statuses implemented / partial / unsupported
+    cm = r["coverage_matrix"]
+    assert [c["class"] for c in cm] == ["Order of operations", "Limits and concurrency", "Reversals",
+                                        "Eligibility and identity", "Scope and context", "Cross-program"]
+    assert all(c["status"] in ("implemented", "partial", "unsupported") for c in cm)
+    ooo = cm[0]
+    assert ooo["status"] == "implemented" and ooo["findings"] == 1
+    assert all(k["status"] == "tested" and k["run_ids"] for k in ooo["checks"])
+    assert {k["probe"]: k["value"] for k in ooo["checks"]}["standard_order"] == "value_desc"
+    assert ooo["label"].startswith("exhaustive within the modelled subset and stated bounds after fix")
+    assert all(c["this_scan"] == "not covered in this scan" and c["note"] for c in cm[1:])
     html = hp.read_text(encoding="utf-8")
     assert "confirmed on Medusa v2.23.2" in html and "−₹50" in html
     assert banned_words_in(html) == [] and banned_words_in(jp.read_text(encoding="utf-8")) == []
