@@ -16,6 +16,8 @@ seed)
   echo SEED_DONE
   ;;
 start)
+  # non-secret runtime settings written by deploy.py (LLM model chain etc.); override the box env
+  if [ -f /srv/runtime.env ]; then set -a; . /srv/runtime.env; set +a; fi
   pkill -f "uvicorn redtag.api.main" 2>/dev/null || true
   nohup python -m uvicorn redtag.api.main:app --host 0.0.0.0 --port 8080 > /srv/api.log 2>&1 &
   for i in $(seq 1 30); do

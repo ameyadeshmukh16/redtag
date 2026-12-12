@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import base64
 import json
 import os
 import secrets as pysecrets
@@ -29,6 +30,8 @@ ENV = dotenv_values(ROOT / ".env")
 REPO = "https://github.com/ameyadeshmukh16/redtag"
 OUT = ROOT / "deploy" / "boxlite" / "deployment.json"
 ENGINE, APP = "redtag-medusa", "redtag-app"
+RUNTIME_KEYS = ("LLM_PROVIDER", "LLM_MODEL", "LLM_FALLBACK_MODELS", "LLM_MAX_TOKENS", "LLM_REASONING_EFFORT",
+                "LLM_TIMEOUT_S", "LLM_BUDGET_S")
 
 
 def runtime():
@@ -149,8 +152,7 @@ async def up(sha: str):
         ("MEDUSA_VERSION_SOURCE", "installed @medusajs/medusa on the BoxLite engine box (read at deploy)"),
         ("REDTAG_DB_PATH", "/srv/data/redtag.db"), ("REDTAG_WORKERS", "3"),
         ("SSL_CERT_FILE", "/etc/ssl/certs/ca-certificates.crt"),
-    ] + [(k, ENV[k]) for k in ("LLM_PROVIDER", "LLM_MODEL", "LLM_FALLBACK_MODELS", "LLM_MAX_TOKENS", "LLM_REASONING_EFFORT")
-         if ENV.get(k)]
+    ]
     secret_list = []
     if llm_key and provider == "openrouter":
         secret_list.append(boxlite.Secret(name="openrouter", value=llm_key, hosts=["openrouter.ai"],
@@ -159,6 +161,10 @@ async def up(sha: str):
     app, _ = await get_or_create(rt, APP, image="python:3.12-slim", cpus=1, memory_mib=1024, env=app_env,
                                  secrets=secret_list)
     await sh(app, clone_cmd(sha))
+    # Non-secret runtime settings live in a file the start script exports, so they change on redeploy
+    # (box env is fixed when the box is created, and recreating it would change the public URL).
+    runtime_env = "".join(f"{k}={ENV[k]}\n" for k in RUNTIME_KEYS if ENV.get(k))
+    await sh(app, f"echo {base64.b64encode(runtime_env.encode()).decode()} | base64 -d > /srv/runtime.env && cut -d= -f1 /srv/runtime.env")
     await sh_long(app, "sh /srv/redtag/deploy/boxlite/redtag_box.sh setup", "SETUP_DONE", "/srv/setup.log", 900)
     await sh_long(app, "sh /srv/redtag/deploy/boxlite/redtag_box.sh seed", "SEED_DONE", "/srv/seedrun.log", 600)
     await sh_long(app, "sh /srv/redtag/deploy/boxlite/redtag_box.sh start", "START_DONE", "/srv/start.log", 120)

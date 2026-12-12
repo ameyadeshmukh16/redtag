@@ -133,7 +133,7 @@ def draft_fix(sc: Scenario, finding: dict, config: EngineConfig, semantics: dict
               llm: LLMClient | None = None) -> FixDraft:
     llm = llm or LLMClient.from_env()
     prompt = build_prompt(sc, finding, config, semantics)
-    n_before = len(llm.calls)
+    n_before, a_before = len(llm.calls), len(llm.attempts)
     cs = llm.complete_json(SYSTEM, prompt, ChangeSet)  # raises LLMUnavailable on failure
     new_cfg, errors = validate_changeset(sc, config, cs)
     learned = Semantics(threshold_basis=semantics.get("threshold_basis")
@@ -147,6 +147,7 @@ def draft_fix(sc: Scenario, finding: dict, config: EngineConfig, semantics: dict
         source="llm",
         llm={"provider": llm.provider, "requested_model": llm.model, "calls": calls,
              "served_models": sorted({c["model"] for c in calls}),
+             "attempts": llm.attempts[a_before:],
              "cost_usd": sum((c.get("cost_usd") or 0) for c in calls)},
         prompt_sha256=hashlib.sha256((SYSTEM + prompt).encode()).hexdigest(),
         prediction=predict(sc, new_cfg, finding, learned) if new_cfg else None,
