@@ -1,0 +1,160 @@
+"""Scan orchestrator (L1): import -> probe -> known-good baseline -> enumerate -> execute -> assess -> findings.
+
+Usage: python -m redtag.scan [scenario.json] [--no-sync]
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import time
+from pathlib import Path
+from typing import Callable
+
+from redtag.adapter.base import EngineAdapter
+from redtag.assess.findings import assess_receipt, check_known_good, classify, same_receipt
+from redtag.execute.runner import make_runner
+from redtag.model.rules import Scenario
+from redtag.probe.semantics import run_probes
+from redtag.search.enumerate import basket_key, scenario_baskets
+from redtag.store.db import Store
+
+ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_SCENARIO = ROOT / "engine" / "medusa" / "seed" / "worked_example.json"
+
+Progress = Callable[[str, dict], None]
+
+
+def _noop(stage: str, info: dict) -> None:
+    pass
+
+
+def make_adapter(sc: Scenario) -> EngineAdapter:
+    from redtag.adapter.medusa import MedusaAdapter
+
+    return MedusaAdapter(currency_code=sc.region.currency_code, region_name=sc.region.name)
+
+
+def run_scan(sc: Scenario, adapter: EngineAdapter, store: Store, *, sync: bool = True,
+             progress: Progress = _noop) -> str:
+    t0 = time.monotonic()
+    version = adapter.get_version()
+    declared_hash = sc.engine_config().config_hash()
+    engine_hash = adapter.export_config().config_hash()
+    synced = False
+    if engine_hash != declared_hash and sync:
+        engine_hash = adapter.load_promotions(sc.promotions)
+        synced = True
+    sid = store.create_scan(sc.scenario, engine=version.engine, engine_version=version.version,
+                            adapter_version=adapter.adapter_version, config_hash=engine_hash,
+                            intent_hash=sc.intent_hash(), bounds=sc.bounds.model_dump())
+    progress("import", {"scan_id": sid, "engine": version.model_dump(), "config_hash": engine_hash,
+                        "declared_hash": declared_hash, "synced": synced})
+
+    # probes
+    learned = run_probes(adapter, sc)
+    for s in learned:
+        ids = [store.add_run(sid, "probe", r, label=s.name, source="probe") for r in s.runs]
+        store.add_semantic(sid, s.name, s.value, {"description": s.description, **s.detail}, ids)
+    progress("probe", {"semantics": {s.name: s.value for s in learned}})
+
+    # known-good baseline (before any fix)
+    baseline = []
+    for b in sc.declared_intent.known_good_baskets:
+        run = adapter.create_cart(b.items, config_hash=engine_hash)
+        rid = store.add_run(sid, "known_good", run, label=b.name, source="declared_intent")
+        baseline.append(check_known_good(sc, b, run.receipt, rid).model_dump())
+    progress("baseline", {"known_good": baseline})
+
+    # enumerate + execute
+    baskets = scenario_baskets(sc)
+    progress("search", {"candidates": len(baskets), "method": "bounded enumeration"})
+    runner = make_runner(adapter, store, sid, kind="enumeration", source="enumeration")
+    results = runner.run(baskets, config_hash=engine_hash,
+                         progress=lambda d, n: progress("execute", {"done": d, "total": n}))
+
+    # assess
+    counts = {"cleared": 0, "finding_candidate": 0, "differs_above_floor": 0, "unmodelled": 0, "error": 0}
+    findings = []
+    for r in results:
+        if r.error:
+            counts["error"] += 1
+            continue
+        a = assess_receipt(sc, r.run.receipt)
+        counts[a.status] += 1
+        if a.status != "finding_candidate":
+            continue
+        replay = adapter.create_cart(r.items, config_hash=engine_hash)
+        replay_id = store.add_run(sid, "replay", replay, label=basket_key(r.items), source="replay")
+        reproduced = same_receipt(r.run.receipt, replay.receipt)
+        f = {
+            "scan_id": sid,
+            "basket": r.items,
+            "basket_key": basket_key(r.items),
+            "class": classify(sc, a),
+            "source": "enumeration",
+            "status": "confirmed" if reproduced else "not_reproduced",
+            "reproduced": reproduced,
+            "run_ids": [r.run_id, replay_id],
+            "engine_version": version.version,
+            "config_hash": engine_hash,
+            "engine_receipt": r.run.receipt.model_dump(),
+            "intended_receipt": a.intended_receipt.model_dump() if a.intended_receipt else None,
+            "engine_contribution": a.engine.model_dump(),
+            "intended_contribution": a.intended.model_dump() if a.intended else None,
+            "confirmed_loss": round(max(0.0, -a.engine.contribution), 6) if reproduced else None,
+            "shortfall_vs_intent": round(a.intended.contribution - a.engine.contribution, 6) if a.intended else None,
+            "unexpected_promotions": a.unexpected_promotions,
+            "missing_promotions": a.missing_promotions,
+        }
+        f["id"] = store.add_finding(sid, f)
+        findings.append(f)
+        progress("finding", {"id": f["id"], "basket": f["basket_key"], "confirmed_loss": f["confirmed_loss"]})
+
+    summary = {
+        "engine": version.model_dump(),
+        "config_hash": engine_hash,
+        "declared_config_hash": declared_hash,
+        "synced_engine_to_declared": synced,
+        "intent_hash": sc.intent_hash(),
+        "semantics": {s.name: s.value for s in learned},
+        "known_good_baseline": baseline,
+        "search": {"method": "bounded enumeration", "label": "heuristic", "candidates": len(baskets),
+                   "bounds": sc.bounds.model_dump(), "skus": sc.scope_skus()},
+        "assessment_counts": counts,
+        "findings": [f["id"] for f in findings],
+        "confirmed_findings": sum(1 for f in findings if f["reproduced"]),
+        "runner": runner.name,
+        "duration_s": round(time.monotonic() - t0, 2),
+        "llm_cost_usd": 0.0,
+    }
+    store.finish_scan(sid, "completed", summary)
+    progress("done", {"scan_id": sid, "summary": summary})
+    return sid
+
+
+def main() -> None:
+    from dotenv import load_dotenv
+
+    load_dotenv(ROOT / ".env")
+    ap = argparse.ArgumentParser()
+    ap.add_argument("scenario", nargs="?", default=str(DEFAULT_SCENARIO))
+    ap.add_argument("--no-sync", action="store_true", help="do not load the declared promotions into the engine")
+    args = ap.parse_args()
+    sc = Scenario.load(args.scenario)
+    store = Store()
+
+    def show(stage, info):
+        if stage == "execute":
+            return
+        print(f"[{stage}] {json.dumps(info, default=str)[:400]}")
+
+    sid = run_scan(sc, make_adapter(sc), store, sync=not args.no_sync, progress=show)
+    for f in store.list_findings(sid):
+        print(f"FINDING {f['id']} {f['basket_key']} class={f['class']} status={f['status']} "
+              f"engine contribution={f['engine_contribution']['contribution']:g} "
+              f"intended={f['intended_contribution']['contribution']:g} confirmed_loss={f['confirmed_loss']} "
+              f"unexpected={f['unexpected_promotions']}")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,14 +1,19 @@
 # STATUS
 
 **Pinned engine:** Medusa v2 **2.23.2** (all `@medusajs/*` packages pinned to 2.23.2 in `engine/medusa/app/apps/backend/package.json`), Postgres 16 (docker compose), Node 24.18, no Redis (in-memory modules).
-**Current layer:** L1 vertical slice. Steps 1–2 done (adapter + rule model, 17 tests green incl. live Medusa).
+**Current layer:** L1 vertical slice. Steps 1–7 done; 38 tests green (incl. live Medusa). Run a scan with `python -m redtag.scan`.
 
 ## L1 progress
 | Step | Status | Notes |
 |---|---|---|
 | 1 EngineAdapter | **done** | `redtag/adapter/base.py`, `redtag/adapter/medusa.py`: get_version (installed package.json → 2.23.2), export_config, create_cart, get_cart_totals, apply_config_change (rule batch update/create/delete, application method, status), snapshot/restore, load_promotions (only `RT-` prefix managed). Live tests: `tests/test_adapter_medusa.py` |
 | 2 Rule model | **done** | `redtag/model/rules.py`: Scenario (catalogue + costs, promotions, declared intent with expected adjustments, campaign policy, bounds), EngineConfig with SHA-256 config hash (product ids → `{product:handle}`, numbers normalised, lists sorted), intent hash, typed ConfigChange union + ChangeSet. The engine export hash equals the scenario declaration hash, and stays the same across reloads with new engine ids |
-| 3–13 | pending | |
+| 3 Probes | **done** | `redtag/probe/semantics.py`: threshold_basis = **pre_discount**, single_vs_across_calls = **same**, rounding = **exact** (10% of 3 × 333.33 = 99.999, no rounding). Stored as a semantics table with probe runs as evidence. The rounding probe uses a probe-only product and a temporary `RT-PROBE-` promotion, both excluded from the config hash |
+| 4 Enumeration | **done** | `redtag/search/enumerate.py`: all baskets within bounds (≤6 per SKU, ≤20 units), deterministic order. Worked example: 6 candidates |
+| 5 Execute | **done** | `redtag/execute/runner.py` LocalRunner (thread pool, 4 workers). Each run stores request, full response, adjustments, timestamps, engine version and config hash in SQLite (`redtag/store/db.py`) |
+| 6 Contribution | **done** | `redtag/assess/contribution.py`: paid − cost of goods − cost of free goods − reward liabilities. Worked example: engine 700 − 500 − 250 = **−50**; intended 1000 − 500 − 250 = **+250** |
+| 7 Findings | **done** | `redtag/assess/findings.py` + `redtag/scan.py`. Live scan `scan_20261212T134816_a43908` (4.8 s): 5 cleared, **1 finding confirmed on Medusa v2.23.2** (3 lotions, order_of_operations, P2 applied against intent, confirmed loss ₹50, shortfall vs intent ₹300), reproduced on replay. Known-good baseline before the fix: the 3-lotion basket fails, as expected (it is the exploit); 2 and 6 lotions pass |
+| 8–13 | pending | |
 
 ## Engine semantics learned (Medusa 2.23.2)
 - P2's cart-total rule sees the total **before** P1's buy-get discount for **all four** documented total attributes: `subtotal`, `item_subtotal`, `item_total`, `total`. 3 lotions pay 700 (−50) in every case. So switching the attribute is not a valid fix on this engine. Evidence: `evidence/probe_p2_total_attribute.json`.

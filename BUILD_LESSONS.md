@@ -47,6 +47,13 @@ Append during the build. Entry format:
 - Reuse next hackathon: check PyPI wheel platforms before planning to use a sponsor SDK on Windows. Verify file transfer by reading the file back.
 - Also: the OpenRouter free primary model is often busy, and requests silently fall back (`openrouter/free` served `recursive/flint-v1.1:free`). Always record the model that actually served each call.
 
+### 2026-12-12 night | L1 steps 1–7
+- Finding: on Medusa 2.23.2, all four cart-total rule attributes (`subtotal`, `item_subtotal`, `item_total`, `total`) evaluate before buy-get discounts. "Use a post-discount attribute" is therefore not a fix on this engine. Fix candidates have to change the threshold or the promotion set, and positive-intent regression decides which one survives.
+- Gotcha: Medusa rejects `allocation: each` item promotions without `max_quantity` (400 invalid_data). The evaluator now applies `max_quantity` to percentage item discounts as well.
+- Gotcha: the SQLite serializer must recurse into lists of Pydantic models. A plain `json.dumps(default=str)` stored them as reprs. The unit test caught it.
+- Design: the config hash maps product ids to `{product:handle}`, so the declared scenario and the live export hash identically. Comparing them detects engine drift before a scan.
+- Reuse next hackathon: write the reference evaluator early and test it against recorded engine receipts. It serves intent, probes, regression dry-runs and the future Z3 model.
+
 ## Retrospective (fill at the end)
 - What we would do differently:
 - Registry concepts used:
