@@ -29,7 +29,7 @@ def main():
         t0 = time.monotonic()
         sb = sc.sandboxes.create(ttl_seconds=600)
         t_create = time.monotonic() - t0
-        out["sandbox"] = as_dict(sb)
+        out["sandbox"] = {k: v for k, v in as_dict(sb).items() if "key" not in k.lower()} if isinstance(as_dict(sb), dict) else as_dict(sb)
         out["create_s"] = round(t_create, 2)
         try:
             cmds = [
