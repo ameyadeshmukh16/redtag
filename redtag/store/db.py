@@ -38,10 +38,18 @@ def now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _j(v: Any) -> str:
+def _plain(v: Any) -> Any:
     if hasattr(v, "model_dump"):
-        v = v.model_dump(mode="json")
-    return json.dumps(v, default=str)
+        return v.model_dump(mode="json")
+    if isinstance(v, dict):
+        return {k: _plain(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [_plain(x) for x in v]
+    return v
+
+
+def _j(v: Any) -> str:
+    return json.dumps(_plain(v), default=str)
 
 
 class Store:
