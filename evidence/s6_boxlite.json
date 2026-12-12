@@ -1,0 +1,56 @@
+{
+  "steps": [
+    {
+      "cmd": "ls -la /workspace/copied_main.py; od -c /workspace/copied_main.py | head -3",
+      "exit": 0,
+      "stdout": "-rwxrwxrwx 1 root root 174 Dec 12 13:15 /workspace/copied_main.py\n0000000  \\0  \\0  \\0  \\0  \\0  \\0  \\0  \\0  \\0  \\0  \\0  \\0  \\0  \\0  \\0  \\0\n*\n0000240  \\0  \\0  \\0  \\0  \\0  \\0  \\0  \\0  \\0  \\0  \\0  \\0  \\0  \\0\n",
+      "stderr": ""
+    },
+    {
+      "cmd": "mkdir -p /app && echo ZnJvbSBmYXN0YXBpIGltcG9ydCBGYXN0QVBJCgphcHAgPSBGYXN0QVBJKHRpdGxlPSJSZWRUYWcgaGVsbG8iKQoKCkBhcHAuZ2V0KCIvIikKZGVmIHJvb3QoKToKICAgIHJldHVybiB7ImFwcCI6ICJyZWR0YWciLCAic3RhdHVzIjogImhlbGxvIGZyb20gQm94TGl0ZSIsICJub3RlIjogIlM2IHNwaWtlIn0K | base64 -d > /app/main.py && head -2 /app/main.py",
+      "exit": 0,
+      "stdout": "from fastapi import FastAPI\n\n",
+      "stderr": ""
+    },
+    {
+      "cmd": "pip install -q fastapi uvicorn 2>&1 | tail -2",
+      "exit": 0,
+      "stdout": "[notice] A new release of pip is available: 25.0.1 -> 26.3.1\n[notice] To update, run: pip install --upgrade pip\n",
+      "stderr": ""
+    },
+    {
+      "cmd": "cd /app && nohup python -m uvicorn main:app --host 0.0.0.0 --port 8080 > /tmp/uv.log 2>&1 & sleep 3; cat /tmp/uv.log",
+      "exit": 0,
+      "stdout": "INFO:     Started server process [17]\nINFO:     Waiting for application startup.\nINFO:     Application startup complete.\nINFO:     Uvicorn running on http://0.0.0.0:8080 (Press CTRL+C to quit)\n",
+      "stderr": ""
+    },
+    {
+      "cmd": "python -c \"import urllib.request;print(urllib.request.urlopen('http://127.0.0.1:8080/').read())\"",
+      "exit": 0,
+      "stdout": "b'{\"app\":\"redtag\",\"status\":\"hello from BoxLite\",\"note\":\"S6 spike\"}'\n",
+      "stderr": ""
+    }
+  ],
+  "create_start_s": 2.69,
+  "pip_s": 4.38,
+  "tunnel_uri": "https://8080-d-4376706e5a473133486e6538.proxy.boxlite.ai",
+  "external_checks": [
+    {
+      "try": 0,
+      "status": 200,
+      "body": "{\"app\":\"redtag\",\"status\":\"hello from BoxLite\",\"note\":\"S6 spike\"}"
+    },
+    {
+      "try": 1,
+      "status": 200,
+      "body": "{\"app\":\"redtag\",\"status\":\"hello from BoxLite\",\"note\":\"S6 spike\"}"
+    },
+    {
+      "try": 2,
+      "status": 200,
+      "body": "{\"app\":\"redtag\",\"status\":\"hello from BoxLite\",\"note\":\"S6 spike\"}"
+    }
+  ],
+  "domains": "DomainList(used=0, limit=1, remaining=1, min_length=5, domains=0)",
+  "total_s": 25.7
+}

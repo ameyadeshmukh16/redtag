@@ -39,6 +39,14 @@ Append during the build. Entry format:
 - LLM: switched the default to OpenRouter free models (cost control). The client is provider-agnostic (`openrouter`, `openai`, `anthropic`) and always validates JSON with Pydantic, with retries, because free models do not reliably support `response_format`.
 - Reuse next hackathon: list free models live from `GET https://openrouter.ai/api/v1/models` rather than hardcoding, because the free model list changes often.
 
+### 2026-12-12 evening | L0 S6
+- What broke / took longer: `pip install boxlite` fails on Windows because only Linux and macOS wheels exist. `copy_in` produced a file of the right size, but it was all null bytes, and uvicorn crashed with "source code string cannot contain null bytes". `copy_in` also refuses `/tmp` targets.
+- Root cause: platform wheels; an SDK file-transfer bug in 0.16.4 (not investigated further).
+- Fix: run the SDK inside a `python:3.12-slim` Docker container with the repo mounted. Write files with `echo <base64> | base64 -d > file` through `exec`.
+- Time lost: ~10 min
+- Reuse next hackathon: check PyPI wheel platforms before planning to use a sponsor SDK on Windows. Verify file transfer by reading the file back.
+- Also: the OpenRouter free primary model is often busy, and requests silently fall back (`openrouter/free` served `recursive/flint-v1.1:free`). Always record the model that actually served each call.
+
 ## Retrospective (fill at the end)
 - What we would do differently:
 - Registry concepts used:

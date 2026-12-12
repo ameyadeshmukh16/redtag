@@ -1,7 +1,7 @@
 # STATUS
 
 **Pinned engine:** Medusa v2 **2.23.2** (all `@medusajs/*` packages pinned to 2.23.2 in `engine/medusa/app/apps/backend/package.json`), Postgres 16 (docker compose), Node 24.18, no Redis (in-memory modules).
-**Current layer:** L0 Spikes. Waiting at the S3 GATE for Ameya's decision.
+**Current layer:** L0 complete (all 7 spikes pass). Next: L1 vertical slice.
 
 ## L0 spike table
 | # | Spike | Result | Notes / fallback chosen |
@@ -11,7 +11,7 @@
 | S3 | Worked-example GATE | **pass: matches brief §7** | 3 lotions: subtotal 1500, P1 −500, P2 −300, total 700, contribution 700 − 750 = **−50**. Evidence: `evidence/s3_worked_example.json`, sweep 1–6 units in `evidence/s3_quantity_sweep.json` |
 | S4 | Single call vs across calls | **pass: no difference in final state** | One call with qty 3, three adds of 1, and add 1 then update qty to 3 all end at the same adjustments (P1 500, P2 300, total 700). Evidence: `evidence/s4_single_vs_across.json` |
 | S5 | Sandcovery | **pass (with constraint)** | SDK `sandcovery` 0.43: create 5.7 s, exec ~1.9 s per call, destroy OK. Provider ec2/2x4, Python 3.9, no Node, outbound HTTPS OK. Sandboxes cannot reach local Medusa, so Medusa needs a public URL first. Plan: sandboxes act as parallel store-API clients for the L2 in-flight test (one batch script per sandbox, not one exec per basket). Enumeration stays on the local runner. Evidence: `evidence/s5_sandcovery.json` |
-| S6 | BoxLite | pending | needs `BOXLITE_API_KEY` in `.env` |
+| S6 | BoxLite | **pass** | SDK `boxlite` 0.16.4 (Linux/macOS wheels only, so it runs in a `python:3.12-slim` Docker container on Windows). Box `python:3.12-slim` with inbound enabled starts in ~2.7 s. FastAPI on 0.0.0.0:8080, then `box.network.tunnel(("127.0.0.1", 8080))` gives a public `https://8080-d-….proxy.boxlite.ai` URL that answers 200 repeatedly from outside, so it is reusable rather than one-shot. **Bug:** `copy_in` wrote a correctly sized file of null bytes, so we write files through `exec` with base64 (or a tar pipe). `copy_in` cannot target `/tmp`. Domain allowance: 1 custom domain available. Evidence: `evidence/s6_boxlite.json` |
 | S7 | Order completion | **pass** | Free flat shipping option (INR 0) via `manual_manual`, payment session `pp_system_default`, `POST /store/carts/:id/complete` returns `type: order`, order total 700, discount_total 800. Evidence: `evidence/s7_order_completion.json` |
 
 ## Decisions
