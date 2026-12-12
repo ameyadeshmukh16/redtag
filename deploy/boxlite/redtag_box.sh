@@ -5,6 +5,18 @@ set -e
 cd /srv/redtag
 mkdir -p /srv/data
 
+stop_matching() {  # pkill is not in the slim images; walk /proc instead
+  for p in /proc/[0-9]*; do
+    pid=${p#/proc/}
+    [ "$pid" = "$$" ] && continue
+    c=$(tr '\0' ' ' < "$p/cmdline" 2>/dev/null) || continue
+    for pat in "$@"; do
+      case "$c" in *"$pat"*) kill "$pid" 2>/dev/null || true ;; esac
+    done
+  done
+  sleep 2
+}
+
 case "$1" in
 setup)
   pip install -q --root-user-action=ignore -e . 2>&1 | tail -2
@@ -18,9 +30,11 @@ seed)
 start)
   # non-secret runtime settings written by deploy.py (LLM model chain etc.); override the box env
   if [ -f /srv/runtime.env ]; then set -a; . /srv/runtime.env; set +a; fi
-  pkill -f "uvicorn redtag.api.main" 2>/dev/null || true
+  stop_matching "uvicorn redtag.api.main"
   nohup python -m uvicorn redtag.api.main:app --host 0.0.0.0 --port 8080 > /srv/api.log 2>&1 &
+  NEW=$!
   for i in $(seq 1 30); do
+    kill -0 "$NEW" 2>/dev/null || { echo "new server exited"; tail -30 /srv/api.log; exit 1; }
     if python -c "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8080/api/health')" 2>/dev/null; then echo START_DONE; exit 0; fi
     sleep 1
   done

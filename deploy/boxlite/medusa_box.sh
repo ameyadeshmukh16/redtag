@@ -4,6 +4,18 @@
 set -e
 APP=/srv/redtag/engine/medusa/app
 
+stop_matching() {  # pkill is not in the slim images; walk /proc instead
+  for p in /proc/[0-9]*; do
+    pid=${p#/proc/}
+    [ "$pid" = "$$" ] && continue
+    c=$(tr '\0' ' ' < "$p/cmdline" 2>/dev/null) || continue
+    for pat in "$@"; do
+      case "$c" in *"$pat"*) kill "$pid" 2>/dev/null || true ;; esac
+    done
+  done
+  sleep 2
+}
+
 pg_up() {
   PGV=$(ls /usr/lib/postgresql | sort -n | tail -1)
   pg_ctlcluster "$PGV" main start 2>/dev/null || true
@@ -25,9 +37,11 @@ setup)
 start)
   pg_up
   cd "$APP/apps/backend"
-  pkill -f "medusa develop" 2>/dev/null || true
+  stop_matching "medusa develop" "@medusajs/cli/cli.js"
   nohup npx medusa develop > /srv/medusa.log 2>&1 &
+  NEW=$!
   for i in $(seq 1 90); do
+    kill -0 "$NEW" 2>/dev/null || { echo "new server exited"; tail -30 /srv/medusa.log; exit 1; }
     if node -e "fetch('http://127.0.0.1:9000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"; then echo START_DONE; exit 0; fi
     sleep 2
   done
