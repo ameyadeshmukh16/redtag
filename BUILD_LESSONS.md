@@ -61,6 +61,12 @@ Append during the build. Entry format:
 - Time lost: ~10 min
 - Reuse next hackathon: log `finish_reason` and reasoning token counts for every LLM call. Free routing changes the model under you.
 
+### 2026-12-12 night | L1 steps 9–10
+- Worked first time on the live engine. All four fix outcomes appeared naturally: fixed, fixed with warning, intent regression failed, and not fixed.
+- Design choices: (1) every regression starts from the scan's baseline config, verified by hash, so fixes are compared like-for-like. (2) Failed fixes roll back automatically, so the engine never stays in a half-fixed state. (3) A full-bounds re-check after the fix catches over-restriction outside the declared known-good baskets (the 2500 threshold on 4 lotions).
+- A free LLM proposed the "switch to `total`" fix that the probes had already shown cannot work. The engine replay said not_fixed. This is good demo material: the LLM suggests, the engine decides.
+- Reuse next hackathon: show the model-side prediction next to the approve button, so the human sees "predicted not to block" before approving.
+
 ## Retrospective (fill at the end)
 - What we would do differently:
 - Registry concepts used:

@@ -1,7 +1,7 @@
 # STATUS
 
 **Pinned engine:** Medusa v2 **2.23.2** (all `@medusajs/*` packages pinned to 2.23.2 in `engine/medusa/app/apps/backend/package.json`), Postgres 16 (docker compose), Node 24.18, no Redis (in-memory modules).
-**Current layer:** L1 vertical slice. Steps 1–7 done; 38 tests green (incl. live Medusa). Run a scan with `python -m redtag.scan`.
+**Current layer:** L1 vertical slice. Steps 1–10 done; 45 tests green (incl. live Medusa). Run a scan with `python -m redtag.scan`.
 
 ## L1 progress
 | Step | Status | Notes |
@@ -14,7 +14,17 @@
 | 6 Contribution | **done** | `redtag/assess/contribution.py`: paid − cost of goods − cost of free goods − reward liabilities. Worked example: engine 700 − 500 − 250 = **−50**; intended 1000 − 500 − 250 = **+250** |
 | 7 Findings | **done** | `redtag/assess/findings.py` + `redtag/scan.py`. Live scan `scan_20261212T134816_a43908` (4.8 s): 5 cleared, **1 finding confirmed on Medusa v2.23.2** (3 lotions, order_of_operations, P2 applied against intent, confirmed loss ₹50, shortfall vs intent ₹300), reproduced on replay. Known-good baseline before the fix: the 3-lotion basket fails, as expected (it is the exploit); 2 and 6 lotions pass |
 | 8 Fix draft | **done** | `redtag/fix/draft.py`: the LLM gets the finding, config, intent, known-good baskets and learned semantics, and returns a `ChangeSet` (Pydantic, allowed ops only). The draft is checked (promotion exists, change applies), and a dry-run under learned semantics gives a **model prediction (not engine evidence)**. A human-entered change goes through the same path (`manual_fix`). Live drafts at $0: meta/muse-ember-1.1:free proposed P2 threshold → 2000; nvidia/nemotron-3-ultra:free proposed → 2500. Both are predicted to block the finding and keep the 3 known-good baskets. Step 10 must also re-check every basket in bounds, because 2500 over-restricts the 4-lotion basket, which is not declared as known-good |
-| 9–13 | pending | |
+| 9 Approval | **done** | `redtag/fix/approve.py`: approve or reject is stored with approver, timestamp and note. Only `drafted` fixes can be decided, and only `approved` fixes can be applied |
+| 10 Apply + regress | **done** | `redtag/fix/apply.py`: starts from the scan's baseline (hash-verified), applies the ChangeSet via the adapter, and replays on the engine (a) every failing basket, (b) every known-good basket, (c) every basket within bounds. Statuses: `fixed`, `candidate_change`, `exploit_blocked_intent_regression_failed`, `not_fixed`. Anything not fixed is rolled back to the baseline hash. A warning lists baskets that now get less than intended |
+| 11–13 | pending | |
+
+## Live fix results (scan_20261212T140724_4adc3d, Medusa 2.23.2)
+| Fix | Source | Engine result |
+|---|---|---|
+| P2 threshold → 2000 | human (= LLM draft 1 earlier) | **fixed**: 3 lotions pay 1000, known-good 3/3, all 6 baskets in bounds cleared (integration test) |
+| P2 threshold → 2500 | human (= LLM draft 2 earlier) | **fixed**, with warning: gives less than intended on 4 lotions |
+| P2 deactivated | human | **exploit blocked; business intent regression failed** (6 lotions lost P2), rolled back |
+| P2 attribute → `total` | LLM (nemotron-3-nano reasoning, free) | **not fixed** (3 lotions still pay 700), rolled back. The draft's own prediction said `finding_blocked: false` |
 
 ## Engine semantics learned (Medusa 2.23.2)
 - P2's cart-total rule sees the total **before** P1's buy-get discount for **all four** documented total attributes: `subtotal`, `item_subtotal`, `item_total`, `total`. 3 lotions pay 700 (−50) in every case. So switching the attribute is not a valid fix on this engine. Evidence: `evidence/probe_p2_total_attribute.json`.
