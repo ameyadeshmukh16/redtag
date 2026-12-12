@@ -1,0 +1,97 @@
+{
+  "engine": {
+    "online": true,
+    "engine": "medusa",
+    "version": "2.23.2",
+    "version_source": "installed @medusajs/medusa package.json (engine\\medusa\\app\\node_modules\\@medusajs\\medusa\\package.json)",
+    "adapter_version": "0.1.0",
+    "config_hash": "106dd205e7686bd5ac5e9d3831e569d59a00213a689b9bc69346e0d3a916156f",
+    "declared_config_hash": "106dd205e7686bd5ac5e9d3831e569d59a00213a689b9bc69346e0d3a916156f",
+    "matches_declared": true
+  },
+  "readonly": false,
+  "scenario": {
+    "name": "worked_example",
+    "synthetic": true,
+    "currency": "inr",
+    "catalogue": [
+      {
+        "handle": "body-lotion",
+        "title": "Body lotion",
+        "sku": "LOTION-200",
+        "price": 500.0,
+        "cost": 250.0
+      }
+    ],
+    "promotions": [
+      {
+        "key": "P1",
+        "code": "RT-P1-B2G1-LOTION",
+        "type": "buyget",
+        "title": "Buy 2, get 1 free (body lotion)",
+        "detail": "Every 2 bought unlocks 1 free. Up to 2 free per order."
+      },
+      {
+        "key": "P2",
+        "code": "RT-P2-300-OFF-1500",
+        "type": "standard",
+        "title": "₹300 off orders of ₹1,500+",
+        "detail": "Applies when the order total (subtotal) is ₹1,500 or more."
+      }
+    ],
+    "intent_note": "“Buy 2, get 1 free (body lotion)” works as written; “₹300 off orders of ₹1,500+” should only count what the customer actually spends after free items and item discounts.",
+    "intent_note_raw": "P1: buy 2 lotions, get 1 free (up to 2 free per cart). P2: 300 off when the cart total AFTER item discounts is at least 1500.",
+    "known_good": [
+      {
+        "name": "2 lotions, no promotion",
+        "items": {
+          "body-lotion": 2
+        },
+        "expected_promotions": [],
+        "expected_adjustments": {}
+      },
+      {
+        "name": "3 lotions, P1 only",
+        "items": {
+          "body-lotion": 3
+        },
+        "expected_promotions": [
+          "P1"
+        ],
+        "expected_adjustments": {
+          "P1": 500.0
+        }
+      },
+      {
+        "name": "6 lotions, P1 twice + P2",
+        "items": {
+          "body-lotion": 6
+        },
+        "expected_promotions": [
+          "P1",
+          "P2"
+        ],
+        "expected_adjustments": {
+          "P1": 1000.0,
+          "P2": 300.0
+        }
+      }
+    ],
+    "bounds": {
+      "max_units_per_sku": 6,
+      "max_total_units": 20,
+      "skus": null
+    },
+    "skus": [
+      "body-lotion"
+    ],
+    "not_checked": [
+      "usage limits and budgets",
+      "returns and refunds",
+      "customer groups",
+      "channels and dates",
+      "loyalty and store credit"
+    ]
+  },
+  "scan": null
+}

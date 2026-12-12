@@ -1,0 +1,109 @@
+{
+  "status": "done",
+  "result": {
+    "fix_id": "fix_b51af95d07",
+    "status": "fixed"
+  },
+  "error": null,
+  "events": [
+    {
+      "stage": "apply",
+      "info": {
+        "fix_id": "fix_b51af95d07",
+        "baseline_restored": false
+      }
+    },
+    {
+      "stage": "regress_failing",
+      "info": {
+        "results": [
+          {
+            "finding_id": "fnd_dd47a76a86",
+            "items": {
+              "body-lotion": 3
+            },
+            "run_id": 189,
+            "before_total": 700.0,
+            "after_total": 1000.0,
+            "after_discounts": {
+              "RT-P1-B2G1-LOTION": 500.0
+            },
+            "after_contribution": 250.0,
+            "pass": true
+          }
+        ]
+      }
+    },
+    {
+      "stage": "regress_known_good",
+      "info": {
+        "results": [
+          {
+            "name": "2 lotions, no promotion",
+            "items": {
+              "body-lotion": 2
+            },
+            "expected": {},
+            "observed": {},
+            "passed": true,
+            "run_id": 190
+          },
+          {
+            "name": "3 lotions, P1 only",
+            "items": {
+              "body-lotion": 3
+            },
+            "expected": {
+              "P1": 500.0
+            },
+            "observed": {
+              "P1": 500.0
+            },
+            "passed": true,
+            "run_id": 191
+          },
+          {
+            "name": "6 lotions, P1 twice + P2",
+            "items": {
+              "body-lotion": 6
+            },
+            "expected": {
+              "P1": 1000.0,
+              "P2": 300.0
+            },
+            "observed": {
+              "P1": 1000.0,
+              "P2": 300.0
+            },
+            "passed": true,
+            "run_id": 192
+          }
+        ]
+      }
+    },
+    {
+      "stage": "regress_bounds",
+      "info": {
+        "baskets": 6,
+        "cleared": 6,
+        "below_floor": [],
+        "gives_less_than_intended": [],
+        "bounds": {
+          "max_units_per_sku": 6,
+          "max_total_units": 20,
+          "skus": null
+        }
+      }
+    },
+    {
+      "stage": "done",
+      "info": {
+        "fix_id": "fix_b51af95d07",
+        "status": "fixed",
+        "rolled_back": false,
+        "warnings": []
+      }
+    }
+  ],
+  "execute_progress_samples": []
+}

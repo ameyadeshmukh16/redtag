@@ -1,0 +1,15 @@
+{
+  "status": "done",
+  "result": {
+    "fix_id": "fix_6d3935ae2a"
+  },
+  "error": null,
+  "events": [
+    {
+      "stage": "llm",
+      "info": {
+        "status": "drafting"
+      }
+    }
+  ]
+}
