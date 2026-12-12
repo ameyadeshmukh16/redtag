@@ -68,7 +68,8 @@ OOO_CHECKS = [
 
 
 def coverage_matrix(semantics: list[dict], search: dict, z_scan: dict | None, agreement: dict | None,
-                    findings: list[dict], ooo_label: str, inflight: dict | None = None) -> list[dict]:
+                    findings: list[dict], ooo_label: str, inflight: dict | None = None,
+                    hypotheses: dict | None = None) -> list[dict]:
     learned = {x["name"]: x for x in semantics}
     checks = []
     for check, probe in OOO_CHECKS:
@@ -83,6 +84,9 @@ def coverage_matrix(semantics: list[dict], search: dict, z_scan: dict | None, ag
         methods.append(f"Z3 not applicable: {z_scan.get('unsupported_reason')}")
     if agreement and agreement.get("status") == "run":
         methods.append(f"sampled agreement {agreement['agree']}/{agreement['distinct_cases']}")
+    if hypotheses and hypotheses.get("status") == "run":
+        methods.append(f"LLM attack ideas ({hypotheses['families']} families, {hypotheses['distinct_baskets_run']} "
+                       f"baskets run)")
     rows = []
     for cls, status, examples, why in COVERAGE:
         if cls == "Order of operations":
@@ -246,6 +250,9 @@ def build_report(store: Store, scan_id: str, sc: Scenario) -> dict:
             "warnings": fx.get("warnings", []),
         })
 
+    hy_llm = (s.get("hypotheses") or {}).get("llm") or {}
+    llm_cost += float(hy_llm.get("cost_usd") or 0)
+    llm_models |= set(hy_llm.get("served_models") or [])
     reproduced = [f for f in findings if f["reproduced"]]
     z_scan = s.get("z3")
     inflight = s.get("inflight")
@@ -333,7 +340,9 @@ def build_report(store: Store, scan_id: str, sc: Scenario) -> dict:
         },
         "sampled_agreement": _agreement(s.get("agreement"), version),
         "coverage_matrix": coverage_matrix(semantics, search, z_scan, s.get("agreement"), findings, ooo_this_scan,
-                                           inflight),
+                                           inflight, s.get("hypotheses")),
+        "llm_attack_ideas": s.get("hypotheses") or {"status": "not covered in this scan",
+                                                    "reason": "run python -m redtag.search.hypotheses"},
         "inflight": {k: v for k, v in inflight.items() if k != "per_cart"} if inflight else
                     {"status": "not covered in this scan"},
         "not_covered_classes": [c for c, *_ in COVERAGE if c != "Order of operations"
@@ -346,7 +355,8 @@ def build_report(store: Store, scan_id: str, sc: Scenario) -> dict:
                f"carts each, usage budget {inflight['declared_policy']['usage_budget']}): {inflight['label']}. It measures "
                f"promotion application and order completion on this engine for these runs only."] if inflight else []),
             "Classes and semantics marked not covered or unsupported were not checked.",
-            "The LLM drafted fix suggestions only; fix status comes from replay on the engine.",
+            "The LLM drafted fix suggestions and attack ideas only; fix status and every finding come from replay "
+            "on the engine.",
         ],
         "run": {"scan_duration_s": s.get("duration_s"),
                 "fix_regression_duration_s": round(sum((f.get("regression") or {}).get("duration_s") or 0 for f in fixes), 2),
@@ -495,6 +505,28 @@ def render_html(r: dict) -> str:
       + "</td></tr>")
     a(f"<tr><th>Estimated campaign exposure</th><td>{_e(m['estimated_campaign_exposure'])}</td></tr></table>")
     a(f"<p class='mute'>{_e(m['note'])}</p>")
+
+    hy = r["llm_attack_ideas"]
+    a("<h2>LLM attack ideas</h2>")
+    if hy.get("status") != "run":
+        a(f"<p>{_e(hy.get('status'))}. {_e(hy.get('reason', ''))}</p>")
+    else:
+        a(f"<p>{_e(hy['families'])} attack families from {_e(', '.join(hy['llm']['served_models']))} became "
+          f"{_e(hy['candidates'])} candidates ({_e(hy['distinct_baskets_run'])} distinct baskets), every one run on Medusa "
+          f"v{_e(eng['version'])}: {_e(hy['below_floor'])} below the margin floor, {len(hy['new_findings'])} new finding(s), "
+          f"{_e(hy['rejected'])} rejected before running. Source tag in the evidence: <code>{_e(hy['source_tag'])}</code>. "
+          f"{_e(hy['note'])}</p>")
+        a("<table><tr><th>Family (LLM)</th><th>Rationale (LLM)</th><th>Candidates run on the engine</th></tr>")
+        for h in hy["hypotheses"]:
+            cands = "<br>".join(
+                f"{_e(c['basket_key'])} <span class='mute'>({_e(c['origin'])}, run {_e(c.get('run_id'))})</span>: "
+                f"paid {_money(c.get('engine_paid'))}, contribution {_money(c.get('engine_contribution'))} "
+                f"<span class='{'bad' if c.get('status') == 'finding_candidate' else 'ok'}'>{_e(c.get('status'))}</span>"
+                f"{' (already a finding)' if c.get('already_a_finding') else ''}"
+                f"{(' → ' + _e(c['finding_id'])) if c.get('finding_id') else ''}" for c in h["candidates"])
+            rej = "".join(f"<br><span class='mute'>rejected: {_e(x['reason'])}</span>" for x in h["rejected"])
+            a(f"<tr><td>{_e(h['family'])}</td><td class='mute'>{_e(h['rationale'])}</td><td>{cands or '–'}{rej}</td></tr>")
+        a("</table>")
 
     fl = r["inflight"]
     a("<h2>In-flight redemption exposure test</h2>")

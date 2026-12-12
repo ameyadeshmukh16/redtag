@@ -266,11 +266,16 @@ def _run(query, sc, promotions, semantics, rounding, prices, build) -> Z3Result:
 
 
 def min_contribution(sc: Scenario, promotions: list[Promotion] | None = None, semantics: Semantics | None = None,
-                     rounding: str = "exact", prices: dict[str, float] | None = None) -> Z3Result:
-    """Lowest-contribution basket within bounds (ties broken by fewest units)."""
+                     rounding: str = "exact", prices: dict[str, float] | None = None,
+                     ranges: dict[str, tuple[int, int]] | None = None) -> Z3Result:
+    """Lowest-contribution basket within bounds (ties broken by fewest units), optionally restricted to
+    per-SKU quantity ranges (used for LLM attack ideas; the bounds still apply)."""
     def build(enc: Encoding):
         o = z3.Optimize()
         o.add(*enc.bounds(sc.bounds.max_units_per_sku, sc.bounds.max_total_units))
+        for h, (lo, hi) in (ranges or {}).items():
+            if h in enc.q:
+                o.add(enc.q[h] >= lo, enc.q[h] <= hi)
         o.minimize(enc.contribution)
         o.minimize(z3.Sum(list(enc.q.values())))
         return o

@@ -41,6 +41,30 @@ def basket_outcome(items: dict, run_id, receipt, a) -> dict:
     }
 
 
+def confirm_candidate(sc: Scenario, adapter: EngineAdapter, store: Store, sid: str, items: dict, first_run_id: int,
+                      first_total: float, engine_hash: str, engine_version: str, *, source: str) -> dict | None:
+    """A below-floor basket found outside enumeration (Z3 witness, LLM idea): replay it in a fresh cart and
+    record it as a finding only if the engine confirms it. Returns the finding, or None if it is not one."""
+    replay = adapter.create_cart(items, config_hash=engine_hash)
+    a = assess_receipt(sc, replay.receipt)
+    if a.status != "finding_candidate":
+        return None
+    replay_id = store.add_run(sid, "replay", replay, label=basket_key(items), source="replay")
+    reproduced = abs(replay.receipt.total - first_total) < 0.005
+    f = {"scan_id": sid, "basket": items, "basket_key": basket_key(items), "class": classify(sc, a),
+         "source": source, "status": "confirmed" if reproduced else "not_reproduced",
+         "reproduced": reproduced, "run_ids": [first_run_id, replay_id], "engine_version": engine_version,
+         "config_hash": engine_hash, "engine_receipt": replay.receipt.model_dump(),
+         "intended_receipt": a.intended_receipt.model_dump() if a.intended_receipt else None,
+         "engine_contribution": a.engine.model_dump(),
+         "intended_contribution": a.intended.model_dump() if a.intended else None,
+         "confirmed_loss": round(max(0.0, -a.engine.contribution), 6) if reproduced else None,
+         "shortfall_vs_intent": round(a.intended.contribution - a.engine.contribution, 6) if a.intended else None,
+         "unexpected_promotions": a.unexpected_promotions, "missing_promotions": a.missing_promotions}
+    f["id"] = store.add_finding(sid, f)
+    return f
+
+
 def make_adapter(sc: Scenario) -> EngineAdapter:
     from redtag.adapter.medusa import MedusaAdapter
 
@@ -132,22 +156,9 @@ def run_scan(sc: Scenario, adapter: EngineAdapter, store: Store, *, sync: bool =
     if w and w["agrees"] and w["basket_key"] not in {f["basket_key"] for f in findings}:
         # the solver found a below-floor basket enumeration did not report: confirm like any other finding
         first = next(r for r in store.list_runs(sid, kind="z3_witness") if r["id"] == w["run_id"])
-        a = assess_receipt(sc, adapter.create_cart(w["basket"], config_hash=engine_hash).receipt)
-        if a.status == "finding_candidate":
-            replay = adapter.create_cart(w["basket"], config_hash=engine_hash)
-            replay_id = store.add_run(sid, "replay", replay, label=w["basket_key"], source="replay")
-            reproduced = abs(replay.receipt.total - first["receipt"]["total"]) < 0.005
-            f = {"scan_id": sid, "basket": w["basket"], "basket_key": w["basket_key"], "class": classify(sc, a),
-                 "source": "z3", "status": "confirmed" if reproduced else "not_reproduced",
-                 "reproduced": reproduced, "run_ids": [w["run_id"], replay_id], "engine_version": version.version,
-                 "config_hash": engine_hash, "engine_receipt": replay.receipt.model_dump(),
-                 "intended_receipt": a.intended_receipt.model_dump() if a.intended_receipt else None,
-                 "engine_contribution": a.engine.model_dump(),
-                 "intended_contribution": a.intended.model_dump() if a.intended else None,
-                 "confirmed_loss": round(max(0.0, -a.engine.contribution), 6) if reproduced else None,
-                 "shortfall_vs_intent": round(a.intended.contribution - a.engine.contribution, 6) if a.intended else None,
-                 "unexpected_promotions": a.unexpected_promotions, "missing_promotions": a.missing_promotions}
-            f["id"] = store.add_finding(sid, f)
+        f = confirm_candidate(sc, adapter, store, sid, w["basket"], w["run_id"], first["receipt"]["total"],
+                              engine_hash, version.version, source="z3")
+        if f:
             findings.append(f)
             progress("finding", {"id": f["id"], "basket": f["basket_key"], "confirmed_loss": f["confirmed_loss"]})
     progress("solve", {k: z[k] for k in ("solver", "modelled", "agrees", "unsupported_reason")}
