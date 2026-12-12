@@ -33,6 +33,12 @@ Append during the build. Entry format:
 - Gotcha: buy-get `max_quantity` caps how many times the get-item is discounted. With 1, 6 lotions get P1 once.
 - Reuse next hackathon: confirm totals semantics on the live engine before writing a demo narrative around them.
 
+### 2026-12-12 evening | L0 S5, S7, LLM
+- S5: Sandcovery is quick to create (~6 s), but each exec costs ~2 s, so it is too slow to run one exec per basket. Batch work per sandbox. A sandbox cannot reach localhost, so the engine must be public before sandboxes can drive it.
+- S7: Medusa's demo seed only covers Europe. INR checkout needed our own stock location, fulfillment set, service zone and shipping option. With a zero-price shipping option, shipping stays out of the contribution numbers.
+- LLM: switched the default to OpenRouter free models (cost control). The client is provider-agnostic (`openrouter`, `openai`, `anthropic`) and always validates JSON with Pydantic, with retries, because free models do not reliably support `response_format`.
+- Reuse next hackathon: list free models live from `GET https://openrouter.ai/api/v1/models` rather than hardcoding, because the free model list changes often.
+
 ## Retrospective (fill at the end)
 - What we would do differently:
 - Registry concepts used:

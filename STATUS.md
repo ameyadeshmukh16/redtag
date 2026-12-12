@@ -10,9 +10,11 @@
 | S2 | Catalogue and promotions via API | **pass** | `engine/medusa/seed/seed.py` + `worked_example.json`: INR region, body lotion ₹500 (cost ₹250 in metadata), P1 buyget automatic, P2 standard automatic ₹300 off order with rule `subtotal gte 1500`. Rerun is idempotent (product reused, RT- promotions recreated) |
 | S3 | Worked-example GATE | **pass: matches brief §7** | 3 lotions: subtotal 1500, P1 −500, P2 −300, total 700, contribution 700 − 750 = **−50**. Evidence: `evidence/s3_worked_example.json`, sweep 1–6 units in `evidence/s3_quantity_sweep.json` |
 | S4 | Single call vs across calls | **pass: no difference in final state** | One call with qty 3, three adds of 1, and add 1 then update qty to 3 all end at the same adjustments (P1 500, P2 300, total 700). Evidence: `evidence/s4_single_vs_across.json` |
-| S5 | Sandcovery | pending | needs `SANDCOVERY_API_KEY` |
-| S6 | BoxLite | pending | needs BoxLite access |
-| S7 | Order completion | pending | |
+| S5 | Sandcovery | **pass (with constraint)** | SDK `sandcovery` 0.43: create 5.7 s, exec ~1.9 s per call, destroy OK. Provider ec2/2x4, Python 3.9, no Node, outbound HTTPS OK. Sandboxes cannot reach local Medusa, so Medusa needs a public URL first. Plan: sandboxes act as parallel store-API clients for the L2 in-flight test (one batch script per sandbox, not one exec per basket). Enumeration stays on the local runner. Evidence: `evidence/s5_sandcovery.json` |
+| S6 | BoxLite | pending | needs `BOXLITE_API_KEY` in `.env` |
+| S7 | Order completion | **pass** | Free flat shipping option (INR 0) via `manual_manual`, payment session `pp_system_default`, `POST /store/carts/:id/complete` returns `type: order`, order total 700, discount_total 800. Evidence: `evidence/s7_order_completion.json` |
 
-## Open decision at the GATE
-- With seed P1 `max_quantity: 1`, 6 lotions get P1 only once (paid 2200), which does not match the brief's known-good basket "6 lotions (P1 twice)". Probe with `max_quantity: 2`: 6 lotions get P1 −1000 and P2 −300, paid 1700 (matches intent). 3 lotions are unchanged (−50). Evidence: `evidence/probe_p1_max_quantity_2.json`.
+## Decisions
+- 2026-12-12: Ameya confirmed the S3 worked example (3 lotions, contribution −₹50) as the demo finding.
+- 2026-12-12: P1 `max_quantity` set to 2 so the known-good 6-lotion basket gets P1 twice (paid 1700, matches intent). Evidence: `evidence/probe_p1_max_quantity_2.json`.
+- 2026-12-12: The default LLM is OpenRouter free models (`google/gemma-4-31b-it:free`, with fallbacks), for zero spend. Paid providers (anthropic, openai) are available by changing `LLM_PROVIDER`.

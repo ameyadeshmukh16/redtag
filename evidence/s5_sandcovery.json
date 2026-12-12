@@ -1,0 +1,71 @@
+{
+  "steps": [
+    {
+      "cmd": "uname -a",
+      "exit_code": 0,
+      "stdout": "Linux ip-172-31-30-120.us-west-2.compute.internal 6.1.192-240.417.amzn2023.x86_64 #1 SMP PREEMPT_DYNAMIC Tue Dec  1 14:06:26 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux\n",
+      "stderr": ""
+    },
+    {
+      "cmd": "python3 --version || true",
+      "exit_code": 0,
+      "stdout": "Python 3.9.25\n",
+      "stderr": ""
+    },
+    {
+      "cmd": "node --version || true",
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "sh: line 1: node: command not found\n"
+    },
+    {
+      "cmd": "curl -sS -o /dev/null -w '%{http_code}' https://example.com || wget -qO- https://example.com | head -c 50 || true",
+      "exit_code": 0,
+      "stdout": "200",
+      "stderr": ""
+    }
+  ],
+  "sandbox": {
+    "api_key_id": "ak_d4a13eed670a22e55fb42da321cf33cb",
+    "attempts": [
+      {
+        "duration_ms": 3065,
+        "failure": null,
+        "provider": "ec2",
+        "started_at": "2026-12-12T13:00:47.532Z"
+      }
+    ],
+    "cost": {
+      "estimated_micro_usd": 1488,
+      "hourly_micro_usd": 89248,
+      "rate_card_version": "2026-12-03"
+    },
+    "created_at": "2026-12-12T13:00:46.502Z",
+    "disk_mib": null,
+    "egress": {
+      "mode": "allow_all"
+    },
+    "end_reason": null,
+    "ended_at": null,
+    "expires_at": "2026-12-12T13:10:46.502Z",
+    "gpu": null,
+    "id": "sbx_01a26a57-756c-744d-9ba9-8abf38d8b42f",
+    "idle_timeout_seconds": null,
+    "image": null,
+    "memory_mib": 4096,
+    "ports": [],
+    "provider": "ec2",
+    "provider_sandbox_id": "i-074f9ed0b1b27b658",
+    "region": null,
+    "slug": "ec2/2x4",
+    "started_at": "2026-12-12T13:00:50.597Z",
+    "status": "running",
+    "ttl_seconds": 600,
+    "vcpu": 2
+  },
+  "create_s": 5.69,
+  "first_exec_s": 1.94,
+  "exec_overhead_s": 1.865,
+  "destroyed": true,
+  "total_s": 24.41
+}

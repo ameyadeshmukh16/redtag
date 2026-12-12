@@ -17,7 +17,7 @@
         "target_type": "items",
         "allocation": "each",
         "value": 100,
-        "max_quantity": 1,
+        "max_quantity": 2,
         "buy_rules_min_quantity": 2,
         "apply_to_quantity": 1,
         "buy_rules": [{"attribute": "items.product.id", "operator": "eq", "values": ["{product:body-lotion}"]}],

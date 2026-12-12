@@ -1,0 +1,576 @@
+{
+  "captured_at": "2026-12-12T13:06:38.195076+00:00",
+  "sequence": [
+    {
+      "t": "2026-12-12T13:06:36.639892+00:00",
+      "step": "cart_created",
+      "cart_id": "cart_01M9N5SK4ZMH1T15EKNQCE5913",
+      "total": 700
+    },
+    {
+      "t": "2026-12-12T13:06:36.747123+00:00",
+      "step": "shipping_options",
+      "ids": [
+        "so_01M9N5SJ7T41DCF9T9ATB5EDN6"
+      ]
+    },
+    {
+      "t": "2026-12-12T13:06:37.496265+00:00",
+      "step": "shipping_method_added",
+      "total": 700
+    },
+    {
+      "t": "2026-12-12T13:06:37.576738+00:00",
+      "step": "payment_collection",
+      "id": "pay_col_01M9N5SMB1B2TTZ98ZWNABJQT7",
+      "amount": 700
+    },
+    {
+      "t": "2026-12-12T13:06:37.651127+00:00",
+      "step": "payment_session",
+      "sessions": [
+        "pp_system_default"
+      ]
+    },
+    {
+      "t": "2026-12-12T13:06:38.195047+00:00",
+      "step": "complete",
+      "type": "order"
+    }
+  ],
+  "summary": {
+    "type": "order",
+    "order_id": "order_01M9N5SMKSWM73DEMJJYG0R5KB",
+    "display_id": 1,
+    "order_total": 700,
+    "order_discount_total": 800,
+    "payment_status": null,
+    "error": null
+  },
+  "response": {
+    "type": "order",
+    "order": {
+      "id": "order_01M9N5SMKSWM73DEMJJYG0R5KB",
+      "status": "pending",
+      "summary": {
+        "paid_total": 0,
+        "raw_paid_total": {
+          "value": "0",
+          "precision": 20
+        },
+        "refunded_total": 0,
+        "accounting_total": 700,
+        "credit_line_total": 0,
+        "transaction_total": 0,
+        "pending_difference": 700,
+        "raw_refunded_total": {
+          "value": "0",
+          "precision": 20
+        },
+        "current_order_total": 700,
+        "original_order_total": 700,
+        "raw_accounting_total": {
+          "value": "700",
+          "precision": 20
+        },
+        "raw_credit_line_total": {
+          "value": "0",
+          "precision": 20
+        },
+        "raw_transaction_total": {
+          "value": "0",
+          "precision": 20
+        },
+        "raw_pending_difference": {
+          "value": "700",
+          "precision": 20
+        },
+        "raw_current_order_total": {
+          "value": "700",
+          "precision": 20
+        },
+        "raw_original_order_total": {
+          "value": "700",
+          "precision": 20
+        }
+      },
+      "currency_code": "inr",
+      "display_id": 1,
+      "custom_display_id": null,
+      "region_id": "reg_01M9N3HEDM5QDPR5A2NE6DJ44Q",
+      "email": "synthetic-buyer@example.com",
+      "total": 700,
+      "subtotal": 1500,
+      "tax_total": 0,
+      "discount_total": 800,
+      "discount_subtotal": 800,
+      "discount_tax_total": 0,
+      "original_total": 1500,
+      "original_subtotal": 1500,
+      "original_tax_total": 0,
+      "item_total": 700,
+      "item_subtotal": 1500,
+      "item_tax_total": 0,
+      "original_item_total": 1500,
+      "original_item_subtotal": 1500,
+      "original_item_tax_total": 0,
+      "shipping_total": 0,
+      "shipping_subtotal": 0,
+      "shipping_tax_total": 0,
+      "original_shipping_tax_total": 0,
+      "original_shipping_subtotal": 0,
+      "original_shipping_total": 0,
+      "credit_line_total": 0,
+      "credit_line_subtotal": 0,
+      "credit_line_tax_total": 0,
+      "created_at": "2026-12-12T13:06:37.823Z",
+      "updated_at": "2026-12-12T13:06:37.823Z",
+      "credit_lines": [],
+      "items": [
+        {
+          "id": "ordli_01M9N5SMKW4ENRM0R553W77SWR",
+          "title": "Body lotion",
+          "subtitle": "Default",
+          "thumbnail": null,
+          "variant_id": "variant_01M9N3HEMV4KD66Y7Y9B7HHW20",
+          "product_id": "prod_01M9N3HEH32PX4HGSXXXKWPW4D",
+          "product_title": "Body lotion",
+          "product_description": null,
+          "product_subtitle": null,
+          "product_type": null,
+          "product_type_id": null,
+          "product_collection": null,
+          "product_handle": "body-lotion",
+          "variant_sku": "LOTION-200",
+          "variant_barcode": null,
+          "variant_title": "Default",
+          "variant_option_values": null,
+          "requires_shipping": true,
+          "is_giftcard": false,
+          "is_discountable": true,
+          "is_tax_inclusive": false,
+          "is_custom_price": false,
+          "metadata": {},
+          "raw_compare_at_unit_price": null,
+          "raw_unit_price": {
+            "value": "500",
+            "precision": 20
+          },
+          "created_at": "2026-12-12T13:06:37.823Z",
+          "updated_at": "2026-12-12T13:06:37.823Z",
+          "deleted_at": null,
+          "tax_lines": [],
+          "adjustments": [
+            {
+              "id": "ordliadj_01M9N5SMKWFFADNXCRE502F08J",
+              "version": 1,
+              "description": null,
+              "promotion_id": "promo_01M9N5SJC317E8ZNGZF2MMP395",
+              "code": "RT-P1-B2G1-LOTION",
+              "provider_id": null,
+              "is_tax_inclusive": false,
+              "item_id": "ordli_01M9N5SMKW4ENRM0R553W77SWR",
+              "raw_amount": {
+                "value": "500",
+                "precision": 20
+              },
+              "created_at": "2026-12-12T13:06:37.824Z",
+              "updated_at": "2026-12-12T13:06:37.824Z",
+              "deleted_at": null,
+              "amount": 500,
+              "subtotal": 500,
+              "total": 500,
+              "raw_subtotal": {
+                "value": "500",
+                "precision": 20
+              },
+              "raw_total": {
+                "value": "500",
+                "precision": 20
+              }
+            },
+            {
+              "id": "ordliadj_01M9N5SMKW6M6K2X5ZXQYPFT7J",
+              "version": 1,
+              "description": null,
+              "promotion_id": "promo_01M9N5SJE4JQC36QW8DVTN6YX7",
+              "code": "RT-P2-300-OFF-1500",
+              "provider_id": null,
+              "is_tax_inclusive": false,
+              "item_id": "ordli_01M9N5SMKW4ENRM0R553W77SWR",
+              "raw_amount": {
+                "value": "300",
+                "precision": 20
+              },
+              "created_at": "2026-12-12T13:06:37.824Z",
+              "updated_at": "2026-12-12T13:06:37.824Z",
+              "deleted_at": null,
+              "amount": 300,
+              "subtotal": 300,
+              "total": 300,
+              "raw_subtotal": {
+                "value": "300",
+                "precision": 20
+              },
+              "raw_total": {
+                "value": "300",
+                "precision": 20
+              }
+            }
+          ],
+          "compare_at_unit_price": null,
+          "unit_price": 500,
+          "quantity": 3,
+          "raw_quantity": {
+            "value": "3",
+            "precision": 20
+          },
+          "line_item_metadata": {},
+          "detail": {
+            "id": "orditem_01M9N5SMKXHAVWBDZJQPW6KFGN",
+            "version": 1,
+            "metadata": {},
+            "order_id": "order_01M9N5SMKSWM73DEMJJYG0R5KB",
+            "raw_unit_price": null,
+            "raw_compare_at_unit_price": null,
+            "raw_quantity": {
+              "value": "3",
+              "precision": 20
+            },
+            "raw_fulfilled_quantity": {
+              "value": "0",
+              "precision": 20
+            },
+            "raw_delivered_quantity": {
+              "value": "0",
+              "precision": 20
+            },
+            "raw_shipped_quantity": {
+              "value": "0",
+              "precision": 20
+            },
+            "raw_return_requested_quantity": {
+              "value": "0",
+              "precision": 20
+            },
+            "raw_return_received_quantity": {
+              "value": "0",
+              "precision": 20
+            },
+            "raw_return_dismissed_quantity": {
+              "value": "0",
+              "precision": 20
+            },
+            "raw_written_off_quantity": {
+              "value": "0",
+              "precision": 20
+            },
+            "created_at": "2026-12-12T13:06:37.823Z",
+            "updated_at": "2026-12-12T13:06:37.823Z",
+            "deleted_at": null,
+            "item_id": "ordli_01M9N5SMKW4ENRM0R553W77SWR",
+            "unit_price": null,
+            "compare_at_unit_price": null,
+            "quantity": 3,
+            "fulfilled_quantity": 0,
+            "delivered_quantity": 0,
+            "shipped_quantity": 0,
+            "return_requested_quantity": 0,
+            "return_received_quantity": 0,
+            "return_dismissed_quantity": 0,
+            "written_off_quantity": 0
+          },
+          "subtotal": 1500,
+          "total": 700,
+          "original_subtotal": 1500,
+          "original_total": 1500,
+          "discount_subtotal": 800,
+          "discount_tax_total": 0,
+          "discount_total": 800,
+          "tax_total": 0,
+          "original_tax_total": 0,
+          "refundable_total_per_unit": 233.33333333333334,
+          "refundable_total": 700,
+          "fulfilled_total": 0,
+          "shipped_total": 0,
+          "return_requested_total": 0,
+          "return_received_total": 0,
+          "return_dismissed_total": 0,
+          "write_off_total": 0,
+          "raw_subtotal": {
+            "value": "1500",
+            "precision": 20
+          },
+          "raw_total": {
+            "value": "700",
+            "precision": 20
+          },
+          "raw_original_subtotal": {
+            "value": "1500",
+            "precision": 20
+          },
+          "raw_original_total": {
+            "value": "1500",
+            "precision": 20
+          },
+          "raw_discount_subtotal": {
+            "value": "800",
+            "precision": 20
+          },
+          "raw_discount_tax_total": {
+            "value": "0",
+            "precision": 20
+          },
+          "raw_discount_total": {
+            "value": "800",
+            "precision": 20
+          },
+          "raw_tax_total": {
+            "value": "0",
+            "precision": 20
+          },
+          "raw_original_tax_total": {
+            "value": "0",
+            "precision": 20
+          },
+          "raw_refundable_total_per_unit": {
+            "value": "233.33333333333333333",
+            "precision": 20
+          },
+          "raw_refundable_total": {
+            "value": "700",
+            "precision": 20
+          },
+          "raw_fulfilled_total": {
+            "value": "0",
+            "precision": 20
+          },
+          "raw_shipped_total": {
+            "value": "0",
+            "precision": 20
+          },
+          "raw_return_requested_total": {
+            "value": "0",
+            "precision": 20
+          },
+          "raw_return_received_total": {
+            "value": "0",
+            "precision": 20
+          },
+          "raw_return_dismissed_total": {
+            "value": "0",
+            "precision": 20
+          },
+          "raw_write_off_total": {
+            "value": "0",
+            "precision": 20
+          },
+          "variant": {
+            "id": "variant_01M9N3HEMV4KD66Y7Y9B7HHW20",
+            "title": "Default",
+            "sku": "LOTION-200",
+            "barcode": null,
+            "ean": null,
+            "upc": null,
+            "allow_backorder": false,
+            "manage_inventory": false,
+            "hs_code": null,
+            "origin_country": null,
+            "mid_code": null,
+            "material": null,
+            "weight": null,
+            "length": null,
+            "height": null,
+            "width": null,
+            "metadata": null,
+            "variant_rank": 0,
+            "thumbnail": null,
+            "product_id": "prod_01M9N3HEH32PX4HGSXXXKWPW4D",
+            "product": {
+              "id": "prod_01M9N3HEH32PX4HGSXXXKWPW4D",
+              "title": "Body lotion",
+              "handle": "body-lotion",
+              "subtitle": null,
+              "description": null,
+              "is_giftcard": false,
+              "status": "published",
+              "thumbnail": null,
+              "weight": null,
+              "length": null,
+              "height": null,
+              "width": null,
+              "origin_country": null,
+              "hs_code": null,
+              "mid_code": null,
+              "material": null,
+              "discountable": true,
+              "external_id": null,
+              "metadata": {
+                "synthetic": true,
+                "redtag_cost": 250
+              },
+              "type_id": null,
+              "type": null,
+              "collection_id": null,
+              "collection": null,
+              "created_at": "2026-12-12T12:27:12.295Z",
+              "updated_at": "2026-12-12T12:27:12.295Z",
+              "deleted_at": null
+            },
+            "created_at": "2026-12-12T12:27:12.412Z",
+            "updated_at": "2026-12-12T12:27:12.412Z",
+            "deleted_at": null
+          }
+        }
+      ],
+      "shipping_address": {
+        "id": "ordaddr_01M9N5SMKNZTDTE2PAHSW838H3",
+        "customer_id": null,
+        "company": null,
+        "first_name": "Synthetic",
+        "last_name": "Buyer",
+        "address_1": "1 Test Rd",
+        "address_2": null,
+        "city": "Pune",
+        "country_code": "in",
+        "province": null,
+        "postal_code": "411001",
+        "phone": null,
+        "metadata": null,
+        "created_at": "2026-12-12T13:06:36.321Z",
+        "updated_at": "2026-12-12T13:06:36.321Z",
+        "deleted_at": null
+      },
+      "billing_address": {
+        "id": "ordaddr_01M9N5SMKNH3EC2TJ850ATS5J8",
+        "customer_id": null,
+        "company": null,
+        "first_name": "Synthetic",
+        "last_name": "Buyer",
+        "address_1": "1 Test Rd",
+        "address_2": null,
+        "city": "Pune",
+        "country_code": "in",
+        "province": null,
+        "postal_code": "411001",
+        "phone": null,
+        "metadata": null,
+        "created_at": "2026-12-12T13:06:36.321Z",
+        "updated_at": "2026-12-12T13:06:36.321Z",
+        "deleted_at": null
+      },
+      "shipping_methods": [
+        {
+          "id": "ordsm_01M9N5SMKSZG57ZH40TCCCYBBY",
+          "name": "RedTag free shipping",
+          "description": null,
+          "is_tax_inclusive": false,
+          "is_custom_amount": false,
+          "shipping_option_id": "so_01M9N5SJ7T41DCF9T9ATB5EDN6",
+          "data": {},
+          "metadata": null,
+          "raw_amount": {
+            "value": "0",
+            "precision": 20
+          },
+          "created_at": "2026-12-12T13:06:37.824Z",
+          "updated_at": "2026-12-12T13:06:37.824Z",
+          "deleted_at": null,
+          "tax_lines": [],
+          "adjustments": [],
+          "amount": 0,
+          "order_id": "order_01M9N5SMKSWM73DEMJJYG0R5KB",
+          "detail": {
+            "id": "ordspmv_01M9N5SMKSKEZGREXR08F61MBX",
+            "version": 1,
+            "order_id": "order_01M9N5SMKSWM73DEMJJYG0R5KB",
+            "return_id": null,
+            "exchange_id": null,
+            "claim_id": null,
+            "created_at": "2026-12-12T13:06:37.824Z",
+            "updated_at": "2026-12-12T13:06:37.824Z",
+            "deleted_at": null,
+            "shipping_method_id": "ordsm_01M9N5SMKSZG57ZH40TCCCYBBY"
+          },
+          "subtotal": 0,
+          "total": 0,
+          "original_subtotal": 0,
+          "original_total": 0,
+          "discount_total": 0,
+          "discount_subtotal": 0,
+          "discount_tax_total": 0,
+          "tax_total": 0,
+          "original_tax_total": 0,
+          "raw_subtotal": {
+            "value": "0",
+            "precision": 20
+          },
+          "raw_total": {
+            "value": "0",
+            "precision": 20
+          },
+          "raw_original_subtotal": {
+            "value": "0",
+            "precision": 20
+          },
+          "raw_original_total": {
+            "value": "0",
+            "precision": 20
+          },
+          "raw_discount_total": {
+            "value": "0",
+            "precision": 20
+          },
+          "raw_discount_subtotal": {
+            "value": "0",
+            "precision": 20
+          },
+          "raw_discount_tax_total": {
+            "value": "0",
+            "precision": 20
+          },
+          "raw_tax_total": {
+            "value": "0",
+            "precision": 20
+          },
+          "raw_original_tax_total": {
+            "value": "0",
+            "precision": 20
+          }
+        }
+      ],
+      "payment_collections": [
+        {
+          "id": "pay_col_01M9N5SMB1B2TTZ98ZWNABJQT7",
+          "currency_code": "inr",
+          "completed_at": null,
+          "status": "authorized",
+          "metadata": null,
+          "raw_amount": {
+            "value": "700",
+            "precision": 20
+          },
+          "raw_authorized_amount": {
+            "value": "700",
+            "precision": 20
+          },
+          "raw_captured_amount": {
+            "value": "0",
+            "precision": 20
+          },
+          "raw_refunded_amount": {
+            "value": "0",
+            "precision": 20
+          },
+          "created_at": "2026-12-12T13:06:37.537Z",
+          "updated_at": "2026-12-12T13:06:38.086Z",
+          "deleted_at": null,
+          "amount": 700,
+          "authorized_amount": 700,
+          "captured_amount": 0,
+          "refunded_amount": 0
+        }
+      ]
+    }
+  }
+}

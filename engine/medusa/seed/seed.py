@@ -87,6 +87,56 @@ def default_shipping_profile(a: Admin) -> str | None:
     return profs[0]["id"] if profs else None
 
 
+def ensure_fulfillment(a: Admin, sc_id: str, shipping_profile_id: str, currency: str, country: str) -> dict:
+    """Stock location + shipping fulfillment set + service zone + free flat shipping option for the region.
+
+    Shipping is priced 0 so it never enters contribution (synthetic scenario).
+    """
+    name = "RedTag Warehouse (synthetic)"
+    locs = a.get("/admin/stock-locations", limit=50, fields="id,name,*fulfillment_sets,*fulfillment_sets.service_zones")["stock_locations"]
+    loc = next((l for l in locs if l["name"] == name), None)
+    if not loc:
+        loc = a.post("/admin/stock-locations", {"name": name, "address": {"address_1": "Synthetic", "country_code": country}})["stock_location"]
+        a.post(f"/admin/stock-locations/{loc['id']}/sales-channels", {"add": [sc_id]})
+        a.post(f"/admin/stock-locations/{loc['id']}/fulfillment-providers", {"add": ["manual_manual"]})
+        loc = a.post(
+            f"/admin/stock-locations/{loc['id']}/fulfillment-sets",
+            {"name": "RedTag shipping", "type": "shipping"},
+            fields="id,name,*fulfillment_sets,*fulfillment_sets.service_zones",
+        )["stock_location"]
+    fset = loc["fulfillment_sets"][0]
+    zones = fset.get("service_zones") or []
+    if not zones:
+        a.post(
+            f"/admin/fulfillment-sets/{fset['id']}/service-zones",
+            {"name": "RedTag zone", "geo_zones": [{"type": "country", "country_code": country}]},
+        )
+        zones = a.get(
+            f"/admin/stock-locations/{loc['id']}", fields="*fulfillment_sets,*fulfillment_sets.service_zones"
+        )["stock_location"]["fulfillment_sets"][0]["service_zones"]
+    zone = zones[0]
+    opts = a.get("/admin/shipping-options", service_zone_id=zone["id"], limit=50)["shipping_options"]
+    opt = next((o for o in opts if o["name"] == "RedTag free shipping"), None)
+    if not opt:
+        opt = a.post(
+            "/admin/shipping-options",
+            {
+                "name": "RedTag free shipping",
+                "price_type": "flat",
+                "service_zone_id": zone["id"],
+                "shipping_profile_id": shipping_profile_id,
+                "provider_id": "manual_manual",
+                "type": {"label": "Standard", "description": "Synthetic free shipping", "code": "redtag-standard"},
+                "prices": [{"currency_code": currency, "amount": 0}],
+                "rules": [
+                    {"attribute": "enabled_in_store", "value": "true", "operator": "eq"},
+                    {"attribute": "is_return", "value": "false", "operator": "eq"},
+                ],
+            },
+        )["shipping_option"]
+    return {"stock_location_id": loc["id"], "service_zone_id": zone["id"], "shipping_option_id": opt["id"]}
+
+
 def _resolve(obj, products: dict):
     """Replace "{product:<handle>}" placeholders with product ids."""
     if isinstance(obj, dict):
@@ -125,6 +175,7 @@ def seed(scenario_path: Path) -> dict:
         item["handle"]: ensure_product(a, item, channel["id"], sc["region"]["currency_code"], sp)
         for item in sc["catalogue"]
     }
+    fulfillment = ensure_fulfillment(a, channel["id"], sp, sc["region"]["currency_code"], sc["region"]["countries"][0])
     reset_redtag_promotions(a)
     promos = create_promotions(a, sc["promotions"], products)
     state = {
@@ -132,6 +183,7 @@ def seed(scenario_path: Path) -> dict:
         "sales_channel_id": channel["id"],
         "region_id": region["id"],
         "shipping_profile_id": sp,
+        **fulfillment,
         "products": {h: {"id": p["id"], "variant_id": p["variants"][0]["id"]} for h, p in products.items()},
         "promotions": {k: {"id": p["id"], "code": p["code"]} for k, p in promos.items()},
     }
