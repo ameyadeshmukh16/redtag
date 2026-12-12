@@ -66,7 +66,11 @@ class MedusaAdapter(EngineAdapter):
         managed_prefix: str = "RT-",
         app_dir: str | Path | None = None,
         timeout: float = 60.0,
+        catalogue_scope: list[str] | None = None,
     ):
+        # Product handles that belong to the scenario. The exported catalogue (and so the config hash) is limited
+        # to them, so other scenarios seeded into the same engine do not change this scenario's hash.
+        self.catalogue_scope = set(catalogue_scope) if catalogue_scope else None
         self.base_url = (base_url or os.environ.get("MEDUSA_BACKEND_URL") or "http://localhost:9000").rstrip("/")
         self._email = admin_email or os.environ.get("MEDUSA_ADMIN_EMAIL", "")
         self._password = admin_password or os.environ.get("MEDUSA_ADMIN_PASSWORD", "")
@@ -205,7 +209,8 @@ class MedusaAdapter(EngineAdapter):
         return EngineConfig(
             currency_code=self.currency_code,
             catalogue=[CatalogueEntry(handle=h, sku=v["sku"], price=v["price"]) for h, v in self.products().items()
-                       if not h.startswith(self.PROBE_PREFIX)],
+                       if not h.startswith(self.PROBE_PREFIX)
+                       and (self.catalogue_scope is None or h in self.catalogue_scope)],
             promotions=promos,
         )
 

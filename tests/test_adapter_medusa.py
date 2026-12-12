@@ -31,7 +31,8 @@ def sc():
 def ad(sc):
     from redtag.adapter.medusa import MedusaAdapter
 
-    a = MedusaAdapter(currency_code=sc.region.currency_code, region_name=sc.region.name)
+    a = MedusaAdapter(currency_code=sc.region.currency_code, region_name=sc.region.name,
+                      catalogue_scope=[c.handle for c in sc.catalogue])
     a.load_promotions(sc.promotions)
     yield a
     a.load_promotions(sc.promotions)  # leave the engine in the declared state

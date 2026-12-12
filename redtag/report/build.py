@@ -24,7 +24,7 @@ BANNED = ("certified", "guaranteed", "no exploit exists", "race condition", "uni
 
 SUPPORTED_RULE_TYPES = [
     "buyget: buy/target rules on items.product.id (eq, in); buy_rules_min_quantity, apply_to_quantity, max_quantity; percentage or fixed per free unit",
-    "standard, target items: percentage; fixed with allocation each (product-id target rules)",
+    "standard, target items: percentage or fixed, allocation each or across (product-id target rules)",
     "standard, target order: fixed or percentage",
     "cart rules: subtotal, item_subtotal, item_total, total (gte, gt, lte, lt, eq); currency_code",
     "automatic promotions only",
@@ -54,7 +54,7 @@ Z3_SUBSET = [
     "standard item discounts: fixed (allocation each) or percentage",
     "standard order discounts: fixed or percentage",
     "cart-total rules (subtotal, item_subtotal, item_total, total) and currency rules",
-    "threshold basis as learned by the probe; exact rounding only",
+    "threshold basis and standard-promotion order as learned by the probes; exact rounding only",
 ]
 
 
@@ -80,6 +80,20 @@ def _class_row(name: str, z: dict | None, config_hash: str | None, candidates, v
         note = f"Z3 status {bf.get('status')}; {enum}"
     return {"class": name, "method": "bounded enumeration + Z3 model", "label": z.get("claim", "heuristic"),
             "config_hash": config_hash, "note": note}
+
+
+def _agreement(ag: dict | None, version: str) -> dict:
+    if not ag:
+        return {"status": "not covered in this scan", "note": "this scan predates sampled agreement"}
+    if ag.get("status") != "run":
+        return {"status": ag.get("status", "not covered in this scan"), "note": ag.get("reason", "")}
+    note = (f"sampled agreement between the Z3 model ({ag['model']}, semantics {ag['semantics']}) and Medusa "
+            f"v{version}: {ag['agree']} of {ag['distinct_cases']} distinct sampled baskets agree "
+            f"(same total, same discount per promotion), out of {ag['space']} baskets within the bounds. "
+            f"Sampled evidence, not a proof that model and engine match outside the sample.")
+    return {"status": "run", "note": note, **{k: ag[k] for k in (
+        "model", "semantics", "space", "seed", "n_per_generator", "generators", "by_combination",
+        "distinct_cases", "agree", "errors", "rate", "disagreements", "enumeration_check", "baskets")}}
 
 
 _RANK = {"fixed": 0, "candidate_change": 1, "exploit_blocked_intent_regression_failed": 2, "not_fixed": 3}
@@ -257,8 +271,7 @@ def build_report(store: Store, scan_id: str, sc: Scenario) -> dict:
             "maximum_exposure_within_tested_limits": "not measured in this scan (in-flight exposure test planned for L2)",
             "estimated_campaign_exposure": "not estimated in this scan (demand model planned for L3)",
         },
-        "sampled_agreement": {"status": "not covered in this scan",
-                              "note": "sampled model-to-engine agreement (random, boundary, adversarial) is planned for L2"},
+        "sampled_agreement": _agreement(s.get("agreement"), version),
         "coverage_matrix": [{"class": c, "status": st, "examples": ex,
                              "this_scan": ooo_this_scan if c == "Order of operations" else "not covered in this scan"}
                             for c, st, ex in COVERAGE],
@@ -415,7 +428,31 @@ def render_html(r: dict) -> str:
     a(f"<tr><th>Estimated campaign exposure</th><td>{_e(m['estimated_campaign_exposure'])}</td></tr></table>")
     a(f"<p class='mute'>{_e(m['note'])}</p>")
 
-    a(f"<h2>Sampled model-to-engine agreement</h2><p>{_e(r['sampled_agreement']['status'])}. {_e(r['sampled_agreement']['note'])}.</p>")
+    ag = r["sampled_agreement"]
+    a("<h2>Sampled model-to-engine agreement</h2>")
+    if ag["status"] != "run":
+        a(f"<p>{_e(ag['status'])}. {_e(ag['note'])}</p>")
+    else:
+        a(f"<p>{_e(ag['note'])}</p><table><tr><th>Generator</th><th>Baskets</th><th>Agree</th><th>Rate</th></tr>")
+        for g, v in ag["generators"].items():
+            a(f"<tr><td>{_e(g)}</td><td>{_e(v['cases'])}</td><td>{_e(v['agree'])}</td><td>{_e(v['rate'])}</td></tr>")
+        ec = ag.get("enumeration_check")
+        if ec:
+            a(f"<tr><td>every enumeration run of this scan</td><td>{_e(ec['cases'])}</td><td>{_e(ec['agree'])}</td><td>{_e(ec['rate'])}</td></tr>")
+        a("</table><table><tr><th>Promotions applied (model)</th><th>Baskets</th><th>Agree</th></tr>")
+        for c, v in ag["by_combination"].items():
+            a(f"<tr><td>{_e(c)}</td><td>{_e(v['cases'])}</td><td>{_e(v['agree'])}</td></tr>")
+        a("</table>")
+        dis = ag["disagreements"] + ((ag.get("enumeration_check") or {}).get("disagreements") or [])
+        if dis:
+            a("<table><tr><th>Disagreement</th><th>Model</th><th>Engine</th></tr>")
+            for d in dis:
+                a(f"<tr><td>{_e(d['basket_key'])} <span class='mute'>(run {_e(d['run_id'])})</span></td>"
+                  f"<td>{_money(d['model']['total'])}; {_kv(d['model']['discounts'])}</td>"
+                  f"<td class='bad'>{_money(d['engine']['total'])}; {_kv(d['engine']['discounts'])}</td></tr>")
+            a("</table>")
+        else:
+            a("<p class='ok'>No disagreements in the sample.</p>")
 
     a("<h2>Coverage matrix</h2><table><tr><th>Class</th><th>This build</th><th>This scan</th><th>Examples</th></tr>")
     for c in r["coverage_matrix"]:

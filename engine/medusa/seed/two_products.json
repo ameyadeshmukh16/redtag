@@ -1,0 +1,68 @@
+{
+  "scenario": "two_products",
+  "synthetic": true,
+  "region": {"name": "India (synthetic)", "currency_code": "inr", "countries": ["in"]},
+  "catalogue": [
+    {"handle": "body-lotion", "title": "Body lotion", "sku": "LOTION-200", "price": 500, "cost": 250},
+    {"handle": "hand-cream", "title": "Hand cream", "sku": "CREAM-75", "price": 350, "cost": 140}
+  ],
+  "promotions": [
+    {
+      "key": "X1",
+      "code": "RT-X1-B2L-CREAM-HALF",
+      "type": "buyget",
+      "is_automatic": true,
+      "status": "active",
+      "application_method": {
+        "type": "percentage", "target_type": "items", "allocation": "each", "value": 50,
+        "max_quantity": 2, "buy_rules_min_quantity": 2, "apply_to_quantity": 1,
+        "buy_rules": [{"attribute": "items.product.id", "operator": "eq", "values": ["{product:body-lotion}"]}],
+        "target_rules": [{"attribute": "items.product.id", "operator": "eq", "values": ["{product:hand-cream}"]}]
+      }
+    },
+    {
+      "key": "X2",
+      "code": "RT-X2-CREAM-10PCT",
+      "type": "standard",
+      "is_automatic": true,
+      "status": "active",
+      "application_method": {
+        "type": "percentage", "target_type": "items", "allocation": "each", "value": 10, "max_quantity": 10,
+        "target_rules": [{"attribute": "items.product.id", "operator": "eq", "values": ["{product:hand-cream}"]}]
+      }
+    },
+    {
+      "key": "X3",
+      "code": "RT-X3-LOTION-50-OFF",
+      "type": "standard",
+      "is_automatic": true,
+      "status": "active",
+      "application_method": {
+        "type": "fixed", "target_type": "items", "allocation": "each", "value": 50, "max_quantity": 2,
+        "currency_code": "inr",
+        "target_rules": [{"attribute": "items.product.id", "operator": "eq", "values": ["{product:body-lotion}"]}]
+      }
+    },
+    {
+      "key": "X4",
+      "code": "RT-X4-300-OFF-2000",
+      "type": "standard",
+      "is_automatic": true,
+      "status": "active",
+      "application_method": {"type": "fixed", "target_type": "order", "value": 300, "currency_code": "inr"},
+      "rules": [{"attribute": "subtotal", "operator": "gte", "values": ["2000"]}]
+    }
+  ],
+  "declared_intent": {
+    "note": "Agreement scenario (synthetic, local engine only). X1: buy 2 lotions, get a hand cream half price (up to 2). X2: 10% off hand cream. X3: 50 off each lotion (up to 2). X4: 300 off when the cart total after item discounts is at least 2000.",
+    "semantics": {"threshold_basis": "post_item_discounts"},
+    "known_good_baskets": [
+      {"name": "1 hand cream", "items": {"hand-cream": 1}, "expected_promotions": ["X2"]},
+      {"name": "2 lotions + 1 hand cream", "items": {"body-lotion": 2, "hand-cream": 1}, "expected_promotions": ["X1", "X2", "X3"]}
+    ],
+    "margin_floor": 0,
+    "reward_liabilities": {}
+  },
+  "campaign_policy": {"cap_type": "none", "usage_budget": null},
+  "bounds": {"max_units_per_sku": 6, "max_total_units": 10}
+}

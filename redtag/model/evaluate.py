@@ -7,11 +7,15 @@ come from the adapter.
 Modelled subset:
   * buyget: buy_rules / target_rules on items.product.id (eq / in), buy_rules_min_quantity,
     apply_to_quantity, max_quantity, percentage or fixed per free unit
-  * standard, target items: percentage, or fixed with allocation each (target_rules on product id)
-  * standard, target order: fixed or percentage
+  * standard, target items: percentage or fixed, allocation each (per line: min(left on line,
+    unit price x max_quantity), max_quantity defaulting to 1, as in Medusa's
+    calculateAdjustmentAmountFromPromotion) or across (proportional to what is left on each line)
+  * standard, target order: fixed or percentage, spread across lines in proportion to what is left
   * cart rules: subtotal / item_subtotal / item_total / total with gte/gt/lte/lt/eq;
     currency_code eq/in
-Application order (Medusa-documented): buyget first, then standard item, then order-level.
+Application order: buy-get first, then standard promotions either item-level then order-level
+(semantics.standard_order = items_then_order, the documented reading) or all by value, highest first
+(value_desc, what Medusa 2.23 computeActions does; learned by the standard_order probe).
 """
 from __future__ import annotations
 
@@ -69,6 +73,21 @@ def _cart_rules_ok(p: Promotion, basis_total: float, currency: str) -> bool:
     return True
 
 
+def buyget_sequence(active: list[Promotion], semantics: Semantics) -> list[Promotion]:
+    bgs = [p for p in active if p.type == "buyget"]
+    if semantics.standard_order == "value_desc":  # Medusa sortByBuyGetType: value, buy min qty, apply-to qty, desc
+        return sorted(bgs, key=lambda p: (-p.application_method.value, -(p.application_method.buy_rules_min_quantity or 0),
+                                          -(p.application_method.apply_to_quantity or 0), p.code))
+    return sorted(bgs, key=lambda p: p.code)
+
+
+def standard_sequence(active: list[Promotion], semantics: Semantics) -> list[Promotion]:
+    sts = [p for p in active if p.type == "standard" and p.application_method.target_type in ("items", "order")]
+    if semantics.standard_order == "value_desc":  # Medusa: all standard promotions by value, highest first
+        return sorted(sts, key=lambda p: (-p.application_method.value, p.code))
+    return sorted(sts, key=lambda p: (p.application_method.target_type != "items", p.code))
+
+
 def evaluate(
     promotions: list[Promotion],
     items: dict[str, int],
@@ -90,7 +109,7 @@ def evaluate(
         return subtotal if semantics.threshold_basis == "pre_discount" else subtotal - item_discount_total()
 
     # 1. buy-get
-    for p in (p for p in active if p.type == "buyget"):
+    for p in buyget_sequence(active, semantics):
         am = p.application_method
         if am.target_type != "items":
             raise Unsupported("buyget with non-item target")
@@ -128,40 +147,37 @@ def evaluate(
         if amount > 0:
             discounts[p.code] = discounts.get(p.code, 0) + amount
 
-    # 2. standard item-level
-    for p in (p for p in active if p.type == "standard" and p.application_method.target_type == "items"):
+    # 2. standard promotions, in the order the semantics say
+    for p in standard_sequence(active, semantics):
         am = p.application_method
         if not _cart_rules_ok(p, basis(), currency):
             continue
-        tgt = _products_in(am.target_rules) or set(items)
+        tgt = set(items) if am.target_type == "order" else (_products_in(am.target_rules) or set(items))
+        tgt = sorted(tgt & set(items))
         amount = 0.0
-        for h in sorted(tgt & set(items)):
-            if am.type == "percentage":
-                q = min(items[h], am.max_quantity or items[h])
-                d = (line_left[h] / items[h]) * q * am.value / 100
-            elif am.allocation in (None, "each"):
-                q = min(items[h], am.max_quantity or items[h])
-                d = min(am.value * q, line_left[h])
-            else:
-                raise Unsupported(f"fixed item discount allocation {am.allocation}")
-            line_left[h] -= d
-            amount += d
+        if am.target_type == "order" or am.allocation == "across":
+            # spread over the target lines in proportion to what is left on each (Medusa 'across')
+            left = sum(line_left[h] for h in tgt)
+            if left <= 0:
+                continue
+            total = min(am.value, left) if am.type == "fixed" else left * am.value / 100
+            for h in tgt:
+                d = total * line_left[h] / left
+                line_left[h] -= d
+                amount += d
+        elif am.allocation in (None, "each"):
+            mq = am.max_quantity if am.max_quantity is not None else 1  # Medusa: max_quantity defaults to 1
+            for h in tgt:
+                applicable = min(line_left[h], prices[h] * mq)
+                if applicable <= 0:
+                    continue
+                d = applicable * am.value / 100 if am.type == "percentage" else min(am.value * min(items[h], mq), applicable)
+                line_left[h] -= d
+                amount += d
+        else:
+            raise Unsupported(f"item discount allocation {am.allocation}")
         if amount > 0:
             discounts[p.code] = discounts.get(p.code, 0) + amount
-
-    # 3. standard order-level
-    for p in (p for p in active if p.type == "standard" and p.application_method.target_type == "order"):
-        am = p.application_method
-        if not _cart_rules_ok(p, basis(), currency):
-            continue
-        left = sum(line_left.values())
-        d = min(am.value, left) if am.type == "fixed" else left * am.value / 100
-        if d <= 0:
-            continue
-        # spread proportionally over lines so later promotions see the reduced amounts
-        for h in line_left:
-            line_left[h] -= d * (line_left[h] / left) if left else 0
-        discounts[p.code] = discounts.get(p.code, 0) + d
 
     for p in active:
         if p.type not in ("buyget", "standard") or p.application_method.target_type == "shipping_methods":

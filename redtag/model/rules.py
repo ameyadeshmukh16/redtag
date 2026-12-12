@@ -136,6 +136,19 @@ class Semantics(_Strict):
     threshold_basis: Literal["pre_discount", "post_item_discounts"] = Field(
         default="pre_discount", description="Which basket total a cart-total rule compares against"
     )
+    standard_order: Literal["items_then_order", "value_desc"] = Field(
+        default="items_then_order",
+        description="Order of standard promotions after buy-get: item-level then order-level (documented), or "
+                    "all standard promotions by application value, highest first (Medusa 2.23 computeActions)",
+    )
+
+
+def model_semantics(learned: dict[str, str]) -> Semantics:
+    """Probe values -> model semantics. Untested values fall back to the documented behaviour."""
+    tb = learned.get("threshold_basis")
+    so = learned.get("standard_order")
+    return Semantics(threshold_basis=tb if tb in ("pre_discount", "post_item_discounts") else "pre_discount",
+                     standard_order=so if so in ("items_then_order", "value_desc") else "items_then_order")
 
 
 class DeclaredIntent(_Strict):

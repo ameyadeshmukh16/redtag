@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from redtag.assess.contribution import model_contribution
 from redtag.llm.client import LLMClient, LLMUnavailable
 from redtag.model.evaluate import Unsupported, evaluate
-from redtag.model.rules import ChangeSet, EngineConfig, Scenario, Semantics, apply_change_to_config
+from redtag.model.rules import ChangeSet, EngineConfig, Scenario, Semantics, apply_change_to_config, model_semantics
 
 SYSTEM = """You are a promotion-configuration assistant inside RedTag, a pre-release assurance tool.
 A deterministic scan has found a basket where the promotion engine's real behaviour loses money against
@@ -136,9 +136,7 @@ def draft_fix(sc: Scenario, finding: dict, config: EngineConfig, semantics: dict
     n_before, a_before = len(llm.calls), len(llm.attempts)
     cs = llm.complete_json(SYSTEM, prompt, ChangeSet)  # raises LLMUnavailable on failure
     new_cfg, errors = validate_changeset(sc, config, cs)
-    learned = Semantics(threshold_basis=semantics.get("threshold_basis")
-                        if semantics.get("threshold_basis") in ("pre_discount", "post_item_discounts")
-                        else "pre_discount")
+    learned = model_semantics(semantics)
     calls = [c.__dict__ for c in llm.calls[n_before:]]
     return FixDraft(
         finding_id=finding["id"],
@@ -159,8 +157,7 @@ def manual_fix(sc: Scenario, finding: dict, config: EngineConfig, semantics: dic
                changeset: ChangeSet) -> FixDraft:
     """A human-entered change goes through the same validation and prediction (source = 'human')."""
     new_cfg, errors = validate_changeset(sc, config, changeset)
-    learned = Semantics(threshold_basis=semantics.get("threshold_basis", "pre_discount")
-                        if semantics.get("threshold_basis") in ("pre_discount", "post_item_discounts") else "pre_discount")
+    learned = model_semantics(semantics)
     return FixDraft(finding_id=finding["id"], changeset=changeset, status="drafted" if not errors else "invalid",
                     source="human", prediction=predict(sc, new_cfg, finding, learned) if new_cfg else None,
                     validation_errors=errors)

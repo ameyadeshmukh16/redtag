@@ -13,7 +13,9 @@ from pydantic import BaseModel, Field
 
 from redtag.adapter.base import CartRun
 from redtag.model.evaluate import TOTAL_ATTRS, evaluate
-from redtag.model.rules import ApplicationMethod, Promotion, Rule, Scenario, Semantics, parse_product_ref, product_ref
+from redtag.model.rules import (ApplicationMethod, Promotion, Rule, Scenario, Semantics, model_semantics,
+                                parse_product_ref, product_ref)
+from redtag.search.enumerate import scenario_baskets
 
 
 class LearnedSemantic(BaseModel):
@@ -39,11 +41,7 @@ def probe_threshold_basis(adapter, sc: Scenario) -> LearnedSemantic:
     for bg, st in _threshold_pairs(sc):
         rule = next(r for r in st.rules if r.attribute in TOTAL_ATTRS)
         threshold = float(rule.values[0])
-        tgt = [parse_product_ref(v) for r in bg.application_method.target_rules for v in r.values]
-        tgt = [h for h in tgt if h in prices] or sc.scope_skus()
-        sku = tgt[0]
-        for q in range(1, sc.bounds.max_units_per_sku + 1):
-            basket = {sku: q}
+        for basket in scenario_baskets(sc):  # smallest baskets first
             m = evaluate([bg], basket, prices, Semantics())  # buy-get only, to get the post-item-discount total
             pre, post = m.subtotal, m.total
             if pre >= threshold > post:
@@ -121,7 +119,50 @@ def probe_rounding(adapter, sc: Scenario, price: float = 333.33, pct: float = 10
     )
 
 
-PROBES: list[Callable] = [probe_threshold_basis, probe_single_vs_across, probe_rounding]
+def probe_standard_order(adapter, sc: Scenario, price: float = 333.33, qty: int = 3) -> LearnedSemantic:
+    """Which standard promotion is applied first: an item-level percentage (value 10) or an order-level fixed
+    amount (value 100)? Two temporary probe promotions on the probe product, one cart.
+
+      items_then_order: 10% of 999.99 = 99.999, then 100 off      -> total 799.991
+      value_desc:       100 off first, then 10% of 899.99 = 89.999 -> total 809.991
+    """
+    handle = adapter.ensure_probe_product("odd-price", price)
+    pct = Promotion(
+        code=adapter.managed_prefix + "PROBE-ORD-PCT", type="standard", is_automatic=True, status="active",
+        application_method=ApplicationMethod(
+            type="percentage", target_type="items", allocation="each", value=10, max_quantity=100,
+            target_rules=[Rule(attribute="items.product.id", operator="eq", values=[product_ref(handle)])]))
+    fixed = Promotion(
+        code=adapter.managed_prefix + "PROBE-ORD-FIX", type="standard", is_automatic=True, status="active",
+        application_method=ApplicationMethod(type="fixed", target_type="order", value=100,
+                                             currency_code=sc.region.currency_code))
+    adapter.add_temp_promotion(pct)
+    adapter.add_temp_promotion(fixed)
+    try:
+        # only the probe product: scenario promotions target scenario products, so they do not interfere
+        run = adapter.create_cart({handle: qty})
+    finally:
+        adapter.delete_promotion(pct.code)
+        adapter.delete_promotion(fixed.code)
+    d = run.receipt.discount_by_code()
+    sub = price * qty
+    expect = {"items_then_order": (sub * 0.10, 100.0), "value_desc": ((sub - 100) * 0.10, 100.0)}
+    got = (d.get(pct.code, 0.0), d.get(fixed.code, 0.0))
+    value = next((k for k, (p, f) in expect.items() if abs(got[0] - p) < 1e-6 and abs(got[1] - f) < 1e-6), "differs")
+    if set(d) - {pct.code, fixed.code}:
+        value = "untested"  # another promotion applied to the probe cart, so the result cannot be read cleanly
+    return LearnedSemantic(
+        name="standard_order", value=value,
+        description=f"10% item promotion + 100 order promotion on {qty} x {price:g}: engine gave "
+                    f"{got[0]:.3f} + {got[1]:.3f} (items first would give {expect['items_then_order'][0]:.3f}; "
+                    f"highest value first {expect['value_desc'][0]:.3f})",
+        detail={"price": price, "qty": qty, "percentage_discount": got[0], "fixed_discount": got[1],
+                "engine_total": run.receipt.total, "unexpected_codes": sorted(set(d) - {pct.code, fixed.code})},
+        runs=[run],
+    )
+
+
+PROBES: list[Callable] = [probe_threshold_basis, probe_single_vs_across, probe_rounding, probe_standard_order]
 
 
 def run_probes(adapter, sc: Scenario) -> list[LearnedSemantic]:
@@ -129,5 +170,4 @@ def run_probes(adapter, sc: Scenario) -> list[LearnedSemantic]:
 
 
 def learned_model_semantics(learned: list[LearnedSemantic]) -> Semantics:
-    tb = next((s.value for s in learned if s.name == "threshold_basis"), "untested")
-    return Semantics(threshold_basis=tb if tb in ("pre_discount", "post_item_discounts") else "pre_discount")
+    return model_semantics({s.name: s.value for s in learned})

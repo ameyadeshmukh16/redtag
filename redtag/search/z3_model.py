@@ -16,10 +16,12 @@ Modelled subset (anything else raises Unsupported, and the scan says so):
   * buy-get on items: buy and target the same single SKU, or a buy set disjoint from a single
     target SKU; percentage or fixed per free unit; buy_rules_min_quantity, apply_to_quantity,
     max_quantity
-  * standard on items: fixed (allocation each) or percentage; product-id target rules
-  * standard on order: fixed or percentage
+  * standard on items: fixed or percentage, allocation each or across; product-id target rules
+  * standard on order: fixed or percentage, spread across lines in proportion to what is left
+    (a fixed amount spread over several symbolic lines is non-linear; Z3 handles it at these bounds)
   * cart rules: subtotal / item_subtotal / item_total / total with gte/gt/lte/lt/eq/ne; currency_code
-  * application order buy-get -> standard item -> order (codes sorted inside each stage)
+  * application order: buy-get first, then standard promotions in the learned order
+    (items_then_order, or value_desc as Medusa 2.23 does it)
   * rounding: exact only (as probed on Medusa 2.23.2)
 """
 from __future__ import annotations
@@ -31,7 +33,7 @@ from typing import Literal
 import z3
 from pydantic import BaseModel, Field
 
-from redtag.model.evaluate import TOTAL_ATTRS, Unsupported
+from redtag.model.evaluate import TOTAL_ATTRS, Unsupported, buyget_sequence, standard_sequence
 from redtag.model.rules import Promotion, Rule, Scenario, Semantics, parse_product_ref
 
 SOLVER = f"z3 {z3.get_version_string()}"
@@ -101,7 +103,7 @@ class Encoding:
             return d
 
         # 1. buy-get
-        for p in (p for p in active if p.type == "buyget"):
+        for p in buyget_sequence(active, semantics):
             am = p.application_method
             if am.target_type != "items":
                 raise Unsupported("buyget with non-item target")
@@ -130,40 +132,42 @@ class Encoding:
             line[h] = line[h] - d
             touched[h] = True
 
-        # 2. standard, item-level
-        for p in (p for p in active if p.type == "standard" and p.application_method.target_type == "items"):
+        # 2. standard promotions, in the order the semantics say (see redtag.model.evaluate)
+        self.nonlinear = False
+        for p in standard_sequence(active, semantics):
             am = p.application_method
             cond = self._rules(p, basis(z3.Sum(list(line.values()))))
+            tgt = sorted(set(self.skus) if am.target_type == "order" else self._products(am.target_rules))
             amounts = {}
-            for h in sorted(self._products(am.target_rules)):
-                mq = am.max_quantity
-                capped = q[h] if mq is None or mq >= self.max_units else _min(q[h], _q(mq))
-                if am.type == "percentage":
-                    if mq is None or mq >= self.max_units:
-                        amounts[h] = line[h] * _q(am.value) / 100
-                    elif not touched[h]:
-                        amounts[h] = _q(prices[h]) * capped * _q(am.value) / 100
-                    else:
-                        raise Unsupported(f"{p.code}: capped percentage on a line already discounted")
-                elif am.allocation in (None, "each"):
-                    amounts[h] = _min(_q(am.value) * capped, line[h])
+            if am.target_type == "order" or am.allocation == "across":
+                left = z3.Sum([line[h] for h in tgt]) if tgt else _q(0)
+                if am.type == "fixed":
+                    # share of a fixed amount, proportional to what is left on each line: non-linear when the
+                    # line amounts are symbolic (Z3 handles it; status 'unknown' is reported if it cannot decide)
+                    total = _min(_q(am.value), left)
+                    for h in tgt:
+                        amounts[h] = z3.If(left > 0, line[h] * total / left, _q(0))
+                    self.nonlinear = self.nonlinear or len(tgt) > 1
                 else:
-                    raise Unsupported(f"fixed item discount allocation {am.allocation}")
+                    for h in tgt:
+                        amounts[h] = line[h] * _q(am.value) / 100
+            elif am.allocation in (None, "each"):
+                mq = am.max_quantity if am.max_quantity is not None else 1
+                for h in tgt:
+                    applicable = _min(line[h], _q(prices[h]) * mq)
+                    if am.type == "percentage":
+                        amounts[h] = _max(applicable, _q(0)) * _q(am.value) / 100
+                    else:
+                        amounts[h] = _max(_min(_q(am.value) * _min(q[h], _q(mq)), applicable), _q(0))
+            else:
+                raise Unsupported(f"item discount allocation {am.allocation}")
             total = z3.Sum(list(amounts.values())) if amounts else _q(0)
             record(p, cond, total)
             for h, a in amounts.items():
                 line[h] = line[h] - z3.If(cond, a, _q(0))
                 touched[h] = True
 
-        # 3. standard, order-level (only the remaining total matters from here on)
-        left = z3.Sum(list(line.values()))
-        for p in (p for p in active if p.type == "standard" and p.application_method.target_type == "order"):
-            am = p.application_method
-            cond = self._rules(p, basis(left))
-            amount = _min(_q(am.value), left) if am.type == "fixed" else left * _q(am.value) / 100
-            left = left - record(p, cond, amount)
-
-        self.total = left
+        self.total = z3.Sum(list(line.values()))
         self.cost = z3.Sum([_q(costs[h]) * q[h] for h in self.skus])
         self.liability = z3.Sum([z3.If(self.applied[c], _q(liabilities.get(c, 0)), _q(0)) for c in self.applied]
                                 or [_q(0)])
@@ -241,7 +245,7 @@ def encode(sc: Scenario, promotions: list[Promotion] | None, semantics: Semantic
 def _run(query, sc, promotions, semantics, rounding, prices, build) -> Z3Result:
     t0 = time.monotonic()
     promotions = sc.promotions if promotions is None else promotions
-    base = dict(query=query, semantics={"threshold_basis": semantics.threshold_basis, "rounding": rounding},
+    base = dict(query=query, semantics={**semantics.model_dump(), "rounding": rounding},
                 bounds=sc.bounds.model_dump(), skus=sc.scope_skus(),
                 promotions=sorted(p.code for p in promotions if p.status == "active" and p.is_automatic),
                 floor=sc.declared_intent.margin_floor)
@@ -286,11 +290,40 @@ def below_floor(sc: Scenario, promotions: list[Promotion] | None = None, semanti
     return _run("below_floor", sc, promotions, semantics or Semantics(), rounding, prices, build)
 
 
+def evaluate_baskets(sc: Scenario, baskets: list[dict[str, int]], promotions: list[Promotion] | None = None,
+                     semantics: Semantics | None = None, rounding: str = "exact",
+                     prices: dict[str, float] | None = None) -> list[dict]:
+    """The Z3 encoding evaluated at concrete baskets (one encoding, push/pop per basket)."""
+    enc = encode(sc, promotions, semantics or Semantics(), rounding, prices)
+    s = z3.Solver()
+    out = []
+    for items in baskets:
+        s.push()
+        s.add(*(enc.q[h] == items.get(h, 0) for h in enc.skus))
+        assert s.check() == z3.sat
+        out.append(enc.read(s.model()))
+        s.pop()
+    return out
+
+
 def evaluate_basket(sc: Scenario, items: dict[str, int], promotions: list[Promotion] | None = None,
                     semantics: Semantics | None = None, rounding: str = "exact") -> dict:
     """The Z3 encoding evaluated at one concrete basket (used to test the encoding against the evaluator)."""
-    enc = encode(sc, promotions, semantics or Semantics(), rounding)
-    s = z3.Solver()
-    s.add(*(enc.q[h] == items.get(h, 0) for h in enc.skus))
-    assert s.check() == z3.sat
-    return enc.read(s.model())
+    return evaluate_baskets(sc, [items], promotions, semantics, rounding)[0]
+
+
+def lowest_k(sc: Scenario, k: int, promotions: list[Promotion] | None = None, semantics: Semantics | None = None,
+             rounding: str = "exact", prices: dict[str, float] | None = None) -> list[dict]:
+    """The k lowest-contribution baskets within bounds, in order (each found by Z3, then blocked)."""
+    enc = encode(sc, promotions, semantics or Semantics(), rounding, prices)
+    o = z3.Optimize()
+    o.add(*enc.bounds(sc.bounds.max_units_per_sku, sc.bounds.max_total_units))
+    o.minimize(enc.contribution)
+    o.minimize(z3.Sum(list(enc.q.values())))
+    out = []
+    while len(out) < k and o.check() == z3.sat:
+        m = o.model()
+        w = enc.read(m)
+        out.append(w)
+        o.add(z3.Or([enc.q[h] != w["basket"].get(h, 0) for h in enc.skus]))
+    return out

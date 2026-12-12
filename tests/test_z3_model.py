@@ -68,7 +68,17 @@ def _reference(sc: Scenario, items: dict, sem: Semantics) -> tuple[float, float]
     return m.total, model_contribution(sc, m).contribution, m.discounts
 
 
-CASES = [(worked, PRE), (worked, POST), (fixed_2000, PRE), (fixed_2000, POST), (two_skus, PRE), (two_skus, POST)]
+VD = Semantics(threshold_basis="pre_discount", standard_order="value_desc")   # Medusa 2.23 as probed
+VD_POST = Semantics(threshold_basis="post_item_discounts", standard_order="value_desc")
+
+
+def two_products() -> Scenario:
+    return Scenario.load(DEFAULT_SCENARIO.parent / "two_products.json")
+
+
+CASES = [(worked, PRE), (worked, POST), (worked, VD), (fixed_2000, PRE), (fixed_2000, POST), (fixed_2000, VD),
+         (two_skus, PRE), (two_skus, POST), (two_skus, VD), (two_skus, VD_POST),
+         (two_products, PRE), (two_products, VD), (two_products, VD_POST)]
 
 
 @pytest.mark.parametrize("make,sem", CASES)
@@ -108,6 +118,20 @@ def test_worked_example_finds_the_s3_basket_under_engine_semantics():
 
 def test_fix_makes_below_floor_unsat_under_engine_semantics():
     assert below_floor(fixed_2000(), semantics=PRE).status == "unsat"
+
+
+@pytest.mark.parametrize("items,total,x2", [
+    ({"hand-cream": 6}, 1620.0, 180.0),                        # 300 off first, then 10% of 1800
+    ({"body-lotion": 2, "hand-cream": 3}, 1401.5, 73.5),       # receipts returned by Medusa 2.23.2 (scan
+    ({"body-lotion": 4, "hand-cream": 6}, 3189.0, 161.0),      # scan_20261212T223531_f0fe03, agreement runs)
+])
+def test_value_desc_reproduces_medusa_receipts(items, total, x2):
+    sc = two_products()
+    z = evaluate_basket(sc, items, semantics=VD)
+    assert z["total"] == pytest.approx(total, abs=1e-6)
+    assert z["discounts"]["RT-X2-CREAM-10PCT"] == pytest.approx(x2, abs=1e-6)
+    # the documented order (items first) does not: this is the drift the agreement section caught
+    assert evaluate_basket(sc, items, semantics=PRE)["total"] != pytest.approx(total, abs=1e-6)
 
 
 def test_unsupported_is_reported_not_guessed():

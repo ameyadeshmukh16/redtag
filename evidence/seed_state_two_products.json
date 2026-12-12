@@ -1,0 +1,37 @@
+{
+  "scenario": "two_products",
+  "sales_channel_id": "sc_01M9N3E3TTCJ28G58526RE00CZ",
+  "region_id": "reg_01M9N3HEDM5QDPR5A2NE6DJ44Q",
+  "shipping_profile_id": "sp_01M9N3E3QHP7Y8J6BY1BJF3A04",
+  "stock_location_id": "sloc_01M9N5SJ0WXJ2BQ9RR51V5C54S",
+  "service_zone_id": "serzo_01M9N5SJ4X3CBSSR9WQT13M7M3",
+  "shipping_option_id": "so_01M9N5SJ7T41DCF9T9ATB5EDN6",
+  "products": {
+    "body-lotion": {
+      "id": "prod_01M9N3HEH32PX4HGSXXXKWPW4D",
+      "variant_id": "variant_01M9N3HEMV4KD66Y7Y9B7HHW20"
+    },
+    "hand-cream": {
+      "id": "prod_01M9P6B8JKEE46756G8ZCYJM1B",
+      "variant_id": "variant_01M9P6B8NG2S82978G7FBR5AD6"
+    }
+  },
+  "promotions": {
+    "X1": {
+      "id": "promo_01M9P6B91Q784FHQNVBPQP7AKF",
+      "code": "RT-X1-B2L-CREAM-HALF"
+    },
+    "X2": {
+      "id": "promo_01M9P6B95JQ4EY5RXVHMD5C559",
+      "code": "RT-X2-CREAM-10PCT"
+    },
+    "X3": {
+      "id": "promo_01M9P6B97FW6A276W8YSB7N6J3",
+      "code": "RT-X3-LOTION-50-OFF"
+    },
+    "X4": {
+      "id": "promo_01M9P6B9973PVYHEAKVB994PKT",
+      "code": "RT-X4-300-OFF-2000"
+    }
+  }
+}

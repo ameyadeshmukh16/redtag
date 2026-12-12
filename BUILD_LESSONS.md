@@ -87,6 +87,13 @@ Append during the build. Entry format:
 - Second bug found while redeploying: `pkill` is not in slim Docker images, so the "restart" left the old server running and the health check passed against it. Now processes are stopped through /proc, and the start check requires the new PID to be alive.
 - Reuse next hackathon: benchmark free models on the real prompt before choosing one (`python -m redtag.llm.bench`), and never trust a health check to prove a restart happened.
 
+### 2026-12-13 | L2 steps 1–3: Z3 model, exhaustive claim, sampled agreement
+- Z3 worked first time on the worked example (0.03 s), because the encoding was tested against the reference evaluator on every basket in bounds and against a brute-force optimum before it touched the engine.
+- The agreement check paid for itself at once. On a two-product scenario, model and Medusa agreed on only 16 of 29 sampled baskets. Every disagreement had the same shape: Medusa 2.23 applies standard promotions by application value, highest first (`sortByBuyGetType` in `@medusajs/promotion`), not item-level before order-level as the docs suggest. A percentage `each` discount is also capped at unit price × max_quantity, which defaults to 1.
+- Fix: a new probe (`standard_order`) learns the order from the engine, and the evaluator and Z3 follow it. Agreement is now 29/29 sampled and 45/45 enumerated. The worked example is unaffected, because it has one standard promotion.
+- Spreading a fixed order discount over several lines is non-linear for Z3. It still solves at these bounds, and an `unknown` result is reported as no claim.
+- Reuse next hackathon: read the engine's own source in node_modules when the model and the engine disagree; it settled the question in minutes. Build the agreement check before trusting any solver claim.
+
 ## Retrospective (fill at the end)
 - What we would do differently:
 - Registry concepts used:

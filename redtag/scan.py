@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Callable
 
 from redtag.adapter.base import EngineAdapter
+from redtag.agreement.sample import run_agreement
 from redtag.assess.findings import assess_receipt, check_known_good, classify, same_receipt
 from redtag.execute.runner import make_runner
 from redtag.model.rules import Scenario
@@ -43,7 +44,8 @@ def basket_outcome(items: dict, run_id, receipt, a) -> dict:
 def make_adapter(sc: Scenario) -> EngineAdapter:
     from redtag.adapter.medusa import MedusaAdapter
 
-    return MedusaAdapter(currency_code=sc.region.currency_code, region_name=sc.region.name)
+    return MedusaAdapter(currency_code=sc.region.currency_code, region_name=sc.region.name,
+                         catalogue_scope=[c.handle for c in sc.catalogue])
 
 
 def run_scan(sc: Scenario, adapter: EngineAdapter, store: Store, *, sync: bool = True,
@@ -152,6 +154,12 @@ def run_scan(sc: Scenario, adapter: EngineAdapter, store: Store, *, sync: bool =
              | {"min_basket": (z["min_replay"] or {}).get("basket_key"),
                 "below_floor": z["below_floor"]["status"]})
 
+    # sampled model-to-engine agreement (random / boundary / adversarial) + model vs every enumeration run
+    agreement = run_agreement(sc, adapter, store, sid, engine_hash, learned_values, enumeration=results,
+                              progress=progress)
+    progress("agreement_done", {k: agreement.get(k) for k in ("status", "distinct_cases", "agree", "rate")}
+             | {"disagreements": len(agreement.get("disagreements") or [])})
+
     summary = {
         "engine": version.model_dump(),
         "config_hash": engine_hash,
@@ -164,6 +172,7 @@ def run_scan(sc: Scenario, adapter: EngineAdapter, store: Store, *, sync: bool =
                    "label": "heuristic", "candidates": len(baskets),
                    "bounds": sc.bounds.model_dump(), "skus": sc.scope_skus()},
         "z3": z,
+        "agreement": agreement,
         "assessment_counts": counts,
         "findings": [f["id"] for f in findings],
         "confirmed_findings": sum(1 for f in findings if f["reproduced"]),

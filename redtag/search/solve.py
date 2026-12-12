@@ -8,7 +8,7 @@ from __future__ import annotations
 from redtag.adapter.base import EngineAdapter
 from redtag.assess.contribution import engine_contribution
 from redtag.assess.findings import EPS
-from redtag.model.rules import Scenario, Semantics
+from redtag.model.rules import Scenario, Semantics, model_semantics
 from redtag.search.enumerate import basket_key
 from redtag.search.z3_model import Z3Result, below_floor, min_contribution
 from redtag.store.db import Store
@@ -16,8 +16,7 @@ from redtag.store.db import Store
 
 def semantics_from_learned(learned: dict[str, str]) -> tuple[Semantics, str]:
     """Learned probe values -> (model semantics, rounding). Untested threshold basis falls back to pre_discount."""
-    tb = learned.get("threshold_basis")
-    sem = Semantics(threshold_basis=tb if tb in ("pre_discount", "post_item_discounts") else "pre_discount")
+    sem = model_semantics(learned)
     rounding = learned.get("rounding", "exact")
     return sem, ("exact" if rounding in ("exact", "untested") else rounding)
 
