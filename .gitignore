@@ -14,3 +14,6 @@ engine/medusa/app/build/
 dist/
 .DS_Store
 *.egg-info/
+
+# raw design-tool exports (integrated copies live in ui/)
+design_import/

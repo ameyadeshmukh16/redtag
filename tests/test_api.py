@@ -24,6 +24,9 @@ def test_health_overview_and_ui(client):
     r = c.get("/")
     assert r.status_code == 200 and "RedTag" in r.text
     assert c.get("/static/app.js").status_code == 200
+    e = c.get("/expert")
+    assert e.status_code == 200 and "/static/app.js" in e.text and "story.js" not in e.text
+    assert "/static/story.js" in r.text
 
 
 def test_readonly_blocks_engine_jobs(client):
@@ -94,6 +97,15 @@ def test_explain_finding_worked_example():
 def test_ui_has_no_banned_words():
     import pathlib
 
-    for p in ("ui/story.js", "ui/app.js", "ui/index.html"):
+    for p in ("ui/story.js", "ui/story.css", "ui/app.js", "ui/index.html", "ui/expert.html"):
         t = pathlib.Path(p).read_text(encoding="utf-8").lower()
         assert not any(b in t for b in BANNED), p
+
+
+def test_story_ui_is_live_by_default():
+    import pathlib
+
+    js = pathlib.Path("ui/story.js").read_text(encoding="utf-8")
+    assert "let MOCK = QS.get('mock') === '1';" in js  # fixtures only on request
+    assert "if (!DEMO) return '';" in js  # no fixture switcher on the live page
+    assert 'href="#/expert"' not in js and 'href="/expert"' in js

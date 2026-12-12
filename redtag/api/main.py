@@ -323,3 +323,8 @@ app.mount("/static", StaticFiles(directory=UI_DIR), name="static")
 @app.get("/", include_in_schema=False)
 def index() -> Any:
     return FileResponse(UI_DIR / "index.html")
+
+
+@app.get("/expert", include_in_schema=False)
+def expert() -> Any:
+    return FileResponse(UI_DIR / "expert.html")
