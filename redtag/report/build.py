@@ -1,7 +1,8 @@
 """Bounded verification report v0 (JSON + HTML). Fields per handoff section 6 / brief section 5.4.
 
 Vocabulary rules: never "certified", "guaranteed", "no exploit exists", "race condition" or "unique".
-Search is labelled heuristic for every class not covered by the solver model (Z3 lands in L2).
+Search is labelled heuristic unless Z3 returned unsat for 'contribution below floor' on that configuration
+(then: exhaustive within the modelled subset and stated bounds).
 Money is three separate numbers, never summed.
 
 Usage: python -m redtag.report [scan_id|latest]
@@ -14,6 +15,7 @@ import sys
 from pathlib import Path
 
 from redtag.model.rules import Scenario
+from redtag.search.solve import EXHAUSTIVE, exhaustive_in_model
 from redtag.store.db import Store, now
 
 REPORT_VERSION = "0.1"
@@ -26,6 +28,7 @@ SUPPORTED_RULE_TYPES = [
     "standard, target order: fixed or percentage",
     "cart rules: subtotal, item_subtotal, item_total, total (gte, gt, lte, lt, eq); currency_code",
     "automatic promotions only",
+    "solver model (Z3): a narrower subset, listed under solver.modelled_subset; anything else is reported as outside the model",
 ]
 UNSUPPORTED_SEMANTICS = [
     "promotion codes entered by the customer (non-automatic promotions)",
@@ -44,6 +47,39 @@ COVERAGE = [  # brief section 5.2; status reflects what this build has implement
     ("Scope and context", "unsupported", "channel or store mismatch, excluded SKUs, date and time-zone boundaries"),
     ("Cross-program", "unsupported", "loyalty, employee discounts, vendor-funded offers, store credit"),
 ]
+
+
+Z3_SUBSET = [
+    "buy-get with a single target SKU (buy set equal to it, or disjoint from it)",
+    "standard item discounts: fixed (allocation each) or percentage",
+    "standard order discounts: fixed or percentage",
+    "cart-total rules (subtotal, item_subtotal, item_total, total) and currency rules",
+    "threshold basis as learned by the probe; exact rounding only",
+]
+
+
+def _class_row(name: str, z: dict | None, config_hash: str | None, candidates, version: str, floor: float) -> dict:
+    """Search label for one configuration. 'exhaustive' only from a Z3 unsat on below-floor (handoff L2 step 2)."""
+    enum = f"bounded enumeration executed all {candidates} baskets within the stated bounds on Medusa v{version}"
+    if not z:
+        return {"class": name, "method": "bounded enumeration", "label": "heuristic", "config_hash": config_hash,
+                "note": enum + "; the solver model was not run for this configuration"}
+    bf, rp = z.get("below_floor") or {}, z.get("min_replay") or {}
+    if exhaustive_in_model(z):
+        note = (f"Z3 ({z.get('solver')}) returned unsat for 'contribution below the margin floor ({floor:g})' over "
+                f"every basket within the stated bounds, under learned semantics {z.get('semantics')}")
+    elif not z.get("modelled"):
+        note = f"the configuration is outside the modelled subset ({z.get('unsupported_reason')}); {enum}"
+    elif bf.get("status") == "sat":
+        w = (z.get("below_floor_replay") or {})
+        note = (f"Z3 found a basket below the margin floor in the model ({w.get('basket_key')}); "
+                f"engine replay {'agrees' if w.get('agrees') else 'disagrees'}; {enum}")
+    elif z.get("agrees") is False:
+        note = f"Z3 returned unsat, but the engine disagreed with the model on {rp.get('basket_key')}; no claim made; {enum}"
+    else:
+        note = f"Z3 status {bf.get('status')}; {enum}"
+    return {"class": name, "method": "bounded enumeration + Z3 model", "label": z.get("claim", "heuristic"),
+            "config_hash": config_hash, "note": note}
 
 
 _RANK = {"fixed": 0, "candidate_change": 1, "exploit_blocked_intent_regression_failed": 2, "not_fixed": 3}
@@ -142,8 +178,42 @@ def build_report(store: Store, scan_id: str, sc: Scenario) -> dict:
         })
 
     reproduced = [f for f in findings if f["reproduced"]]
-    method_note = (f"bounded enumeration executed all {search.get('candidates')} baskets within the stated bounds "
-                   f"on Medusa v{version}; the solver model has not been run in this scan")
+    z_scan = s.get("z3")
+    claim_fix = next((fx for fx, _ in best.values()
+                      if fx["status"] in ("fixed", "candidate_change") and not fx.get("rolled_back")
+                      and exhaustive_in_model((fx.get("regression") or {}).get("z3"))), None)
+    classes = [_class_row("Order of operations (config as scanned)", z_scan, scan["config_hash"],
+                          search.get("candidates"), version, sc.declared_intent.margin_floor)]
+    for fx, _ in best.values():
+        z = (fx.get("regression") or {}).get("z3")
+        if z:
+            classes.append(_class_row(f"Order of operations (after fix {fx['id']}, {fx['status']}"
+                                      f"{', rolled back' if fx.get('rolled_back') else ''})", z,
+                                      fx.get("config_hash_after"), search.get("candidates"), version,
+                                      sc.declared_intent.margin_floor))
+    scan_exhaustive = exhaustive_in_model(z_scan)
+    if claim_fix:
+        ooo_this_scan = f"run; {EXHAUSTIVE} after fix {claim_fix['id']} (heuristic before it)"
+    elif scan_exhaustive:
+        ooo_this_scan = f"run; {EXHAUSTIVE}"
+    else:
+        ooo_this_scan = "run (heuristic)"
+    if claim_fix or scan_exhaustive:
+        where = f"after fix {claim_fix['id']}" if claim_fix else "for the configuration as scanned"
+        search_claim = (f"Order of operations is {EXHAUSTIVE} {where}: Z3 returned unsat for 'contribution below the "
+                        f"margin floor' over every basket within the stated bounds. The claim is about the model of the "
+                        f"listed rule types under the learned semantics; it says nothing about rules, SKUs, bounds or "
+                        f"classes outside it.")
+    else:
+        search_claim = "The search in this scan is heuristic. It covers only the stated bounds, rule types and SKUs."
+    witness_claims = []
+    for label, z in [("scanned config", z_scan)] + [(f"after fix {fx['id']}", (fx.get("regression") or {}).get("z3"))
+                                                    for fx, _ in best.values()]:
+        rp = (z or {}).get("min_replay")
+        if rp:
+            witness_claims.append(
+                f"Model check ({label}): the solver's minimum-contribution basket ({rp['basket_key']}) was replayed on "
+                f"Medusa v{version}; the engine {'returned the same receipt' if rp['agrees'] else 'DISAGREED with the model'}.")
     report = {
         "report_version": REPORT_VERSION,
         "generated_at": now(),
@@ -170,11 +240,13 @@ def build_report(store: Store, scan_id: str, sc: Scenario) -> dict:
                    "segments": "not varied", "channels": "default sales channel only",
                    "time_windows": "not varied", "action_sequence_depth": 1},
         "search": {
-            "classes": [{"class": "Order of operations", "method": "bounded enumeration", "label": "heuristic",
-                         "note": method_note}],
+            "classes": classes,
             "candidates": search.get("candidates"),
             "assessment_counts": counts,
         },
+        "solver": {"scan": z_scan, "after_fix": {fx["id"]: (fx.get("regression") or {}).get("z3")
+                                                  for fx, _ in best.values()},
+                   "modelled_subset": Z3_SUBSET},
         "findings": f_rows,
         "fixes": fix_rows,
         "money": {
@@ -188,12 +260,13 @@ def build_report(store: Store, scan_id: str, sc: Scenario) -> dict:
         "sampled_agreement": {"status": "not covered in this scan",
                               "note": "sampled model-to-engine agreement (random, boundary, adversarial) is planned for L2"},
         "coverage_matrix": [{"class": c, "status": st, "examples": ex,
-                             "this_scan": "run (heuristic)" if c == "Order of operations" else "not covered in this scan"}
+                             "this_scan": ooo_this_scan if c == "Order of operations" else "not covered in this scan"}
                             for c, st, ex in COVERAGE],
         "not_covered_classes": [c for c, _, _ in COVERAGE if c != "Order of operations"],
         "claims": [
             "Findings are engine-confirmed: every number in a receipt is copied from the engine's response.",
-            "The search in this scan is heuristic. It covers only the stated bounds, rule types and SKUs.",
+            search_claim,
+            *witness_claims,
             "Classes and semantics marked not covered or unsupported were not checked.",
             "The LLM drafted fix suggestions only; fix status comes from replay on the engine.",
         ],
@@ -266,7 +339,9 @@ def render_html(r: dict) -> str:
       f"{_e(b.get('max_total_units'))} units per basket; segments {_e(b['segments'])}; channels {_e(b['channels'])}; "
       f"time windows {_e(b['time_windows'])}; action-sequence depth {_e(b['action_sequence_depth'])}</td></tr>")
     for c in r["search"]["classes"]:
-        a(f"<tr><th>Search: {_e(c['class'])}</th><td><span class='pill warn'>{_e(c['label'])}</span> {_e(c['method'])}: {_e(c['note'])}</td></tr>")
+        pill = "ok" if c["label"] == EXHAUSTIVE else "warn"
+        a(f"<tr><th>Search: {_e(c['class'])}</th><td><span class='pill {pill}'>{_e(c['label'])}</span> {_e(c['method'])}: {_e(c['note'])}"
+          f"{('<br><span class=mute>config hash <code>' + _e(c['config_hash']) + '</code></span>') if c.get('config_hash') else ''}</td></tr>")
     cnt = r["search"]["assessment_counts"]
     a(f"<tr><th>Outcome per basket</th><td>{_e(cnt.get('cleared'))} cleared · {_e(cnt.get('finding_candidate'))} finding · "
       f"{_e(cnt.get('differs_above_floor'))} differ above floor · {_e(cnt.get('unmodelled'))} unmodelled · {_e(cnt.get('error'))} errors</td></tr>")

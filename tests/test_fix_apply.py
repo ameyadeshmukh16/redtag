@@ -9,6 +9,8 @@ from redtag.fix.apply import ApplyError, apply_and_regress
 from redtag.fix.approve import ApprovalError, decide, save_draft
 from redtag.fix.draft import FixDraft, manual_fix
 from redtag.model.rules import ChangeSet, Scenario
+from redtag.report.build import banned_words_in, build_report, render_html
+from redtag.search.solve import EXHAUSTIVE
 from redtag.store.db import Store
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -73,6 +75,18 @@ def test_threshold_2000_is_fixed_within_bounds(live):
     assert all(x["passed"] for x in r["regression"]["known_good"])
     assert r["regression"]["bounds"]["cleared"] == r["regression"]["bounds"]["baskets"]
     assert r["config_hash_after"] != r["config_hash_before"]
+    # L2 step 2: Z3 on the fixed config finds no below-floor basket, and the engine agrees with its witness
+    z = r["regression"]["z3"]
+    assert z["modelled"] and z["below_floor"]["status"] == "unsat" and z["agrees"] is True
+    assert z["claim"] == EXHAUSTIVE
+    assert z["min_replay"]["basket"] == {"body-lotion": 4} and z["min_replay"]["engine_contribution"] == 200
+    sc, _, st, sid = live
+    rep = build_report(st, sid, sc)
+    after = [c for c in rep["search"]["classes"] if r["id"] in c["class"]]
+    assert after and after[0]["label"] == EXHAUSTIVE
+    assert rep["search"]["classes"][0]["label"] == "heuristic"          # the scanned config has the leak
+    assert any(EXHAUSTIVE in c and r["id"] in c for c in rep["claims"])
+    assert not banned_words_in(render_html(rep))
 
 
 @pytest.mark.integration

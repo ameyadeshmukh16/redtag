@@ -25,6 +25,7 @@ from redtag.assess.findings import assess_receipt, check_known_good
 from redtag.execute.runner import LocalRunner
 from redtag.model.rules import ConfigChange, Scenario
 from redtag.search.enumerate import basket_key, scenario_baskets
+from redtag.search.solve import solve_on_engine
 from redtag.store.db import Store, now
 
 _change = TypeAdapter(ConfigChange)
@@ -113,6 +114,15 @@ def apply_and_regress(sc: Scenario, adapter: EngineAdapter, store: Store, fix_id
                     "gives_less_than_intended": under_intent, "bounds": sc.bounds.model_dump()}
     progress("regress_bounds", bounds_check)
 
+    # d. Z3 on the changed config: is there ANY basket within bounds below the floor in the model?
+    #    Informational for the status (the engine replays above decide it); it is what allows the report
+    #    to call the class exhaustive within the modelled subset and stated bounds.
+    learned = {x["name"]: x["value"] for x in store.list_semantics(scan_id)}
+    z3_check = solve_on_engine(sc, adapter, store, scan_id, new_hash, learned,
+                               source=f"fix:{fix_id}", kind="regression_z3")
+    progress("regress_z3", {k: z3_check[k] for k in ("solver", "modelled", "agrees", "claim")}
+             | {"below_floor": z3_check["below_floor"]["status"]})
+
     exploit_blocked = all(x["pass"] for x in failing) and not below_floor
     has_intent = bool(sc.declared_intent.known_good_baskets)
     intent_ok = all(x["passed"] for x in known_good)
@@ -143,7 +153,7 @@ def apply_and_regress(sc: Scenario, adapter: EngineAdapter, store: Store, fix_id
         "config_hash_after": new_hash,
         "rolled_back": rolled_back,
         "engine_config_hash_now": adapter.export_config().config_hash(),
-        "regression": {"failing": failing, "known_good": known_good, "bounds": bounds_check,
+        "regression": {"failing": failing, "known_good": known_good, "bounds": bounds_check, "z3": z3_check,
                        "exploit_blocked": exploit_blocked, "intent_preserved": intent_ok if has_intent else None,
                        "duration_s": round(time.monotonic() - t0, 2)},
         "warnings": warnings,

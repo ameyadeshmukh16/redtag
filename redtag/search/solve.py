@@ -41,19 +41,30 @@ def replay_witness(sc: Scenario, adapter: EngineAdapter, store: Store, scan_id: 
             "agrees": agrees}
 
 
+EXHAUSTIVE = "exhaustive within the modelled subset and stated bounds"
+
+
+def exhaustive_in_model(z: dict | None) -> bool:
+    """The claim may be made only when the config was fully modelled, Z3 returned unsat for
+    'contribution below the margin floor' within the bounds, and the engine did not disagree with the
+    model on the replayed minimum-contribution basket (a disagreement means the model has drifted)."""
+    return bool(z and z.get("modelled") and (z.get("below_floor") or {}).get("status") == "unsat"
+                and z.get("agrees") is not False)
+
+
 def solve_on_engine(sc: Scenario, adapter: EngineAdapter, store: Store, scan_id: str, config_hash: str,
-                    learned: dict[str, str], *, source: str = "z3") -> dict:
+                    learned: dict[str, str], *, source: str = "z3", kind: str = "z3_witness") -> dict:
     """Z3 on the engine's live configuration: minimum-contribution basket (replayed) + below-floor query."""
     cfg = adapter.export_config()
     prices = {c.handle: c.price for c in sc.catalogue} | {c.handle: c.price for c in cfg.catalogue}
     sem, rounding = semantics_from_learned(learned)
     mn = min_contribution(sc, cfg.promotions, sem, rounding, prices)
     bf = below_floor(sc, cfg.promotions, sem, rounding, prices)
-    replay = replay_witness(sc, adapter, store, scan_id, mn, config_hash, "z3_witness", source)
+    replay = replay_witness(sc, adapter, store, scan_id, mn, config_hash, kind, source)
     bf_replay = None
     if bf.status == "sat" and bf.witness and bf.witness["basket"] != mn.witness["basket"]:
-        bf_replay = replay_witness(sc, adapter, store, scan_id, bf, config_hash, "z3_witness", source)
-    return {
+        bf_replay = replay_witness(sc, adapter, store, scan_id, bf, config_hash, kind, source)
+    out = {
         "solver": mn.solver,
         "semantics": mn.semantics,
         "modelled": mn.status != "unsupported",
@@ -65,3 +76,5 @@ def solve_on_engine(sc: Scenario, adapter: EngineAdapter, store: Store, scan_id:
         "agrees": None if replay is None else replay["agrees"] and (bf_replay or {"agrees": True})["agrees"],
         "config_hash": config_hash,
     }
+    out["claim"] = EXHAUSTIVE if exhaustive_in_model(out) else "heuristic"
+    return out

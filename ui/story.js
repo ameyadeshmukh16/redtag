@@ -2879,6 +2879,27 @@
         });
       }
 
+      if (reg.z3) {
+        const z = reg.z3;
+        const zb = (z.below_floor && z.below_floor.status) || '?';
+        const maxU = (z.below_floor && z.below_floor.bounds && z.below_floor.bounds.max_units_per_sku) || '?';
+        let val, tone;
+        if (!z.modelled) {
+          val = 'Outside what the solver models; basket sweep only';
+          tone = 'neutral';
+        } else if (zb === 'unsat' && z.agrees !== false) {
+          val = 'None lose money (exhaustive in model)';
+          tone = 'pass';
+        } else if (zb === 'sat') {
+          val = 'Loss in model: ' + basketLabel((z.below_floor.witness || {}).basket || {}, scenario);
+          tone = 'fail';
+        } else {
+          val = 'No claim made';
+          tone = 'neutral';
+        }
+        checkedRows.push({ label: 'Z3 solver: every basket up to ' + maxU + ' units', val: val, tone: tone });
+      }
+
       if (fix.rolled_back) {
         checkedRows.push({
           label: 'Store configuration state',
