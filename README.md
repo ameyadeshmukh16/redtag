@@ -8,6 +8,15 @@ RedTag is an independent promotion assurance layer. It searches systematically f
 
 Built for Agent Stack 48 (Track 01, Specialized AI Agents).
 
+## Live demo
+
+**https://8080-d-555850507448616c56376c4a.proxy.boxlite.ai** (RedTag app box)
+
+Fully hosted on [BoxLite](https://boxlite.ai): one box runs Postgres + Medusa v2.23.2, the other runs RedTag, which
+drives Medusa over its REST API. The OpenRouter key is a BoxLite Secret, so it is injected by the host proxy and never
+enters the box. Deploy script: `deploy/boxlite/deploy.py` (details in `deploy/boxlite/deployment.json`).
+Synthetic data only.
+
 ## Run locally
 ```bash
 docker compose up -d postgres                       # Postgres for Medusa

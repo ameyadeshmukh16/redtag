@@ -74,6 +74,13 @@ Append during the build. Entry format:
 - Time lost: none, but about 1.5 h spent that L2 did not get.
 - Reuse next hackathon: build the story screen first and the expert tables second. Judges watch a 3-minute video; the story screen is the demo.
 
+### 2026-12-12 night | Step 13: deploy fully hosted on BoxLite
+- Worked first time and took 3 minutes end to end. `npm ci` for Medusa took about 20 s on the box.
+- Choices that avoided known traps: (1) boxes `git clone` the public repo at a pinned commit, which sidesteps the `copy_in` null-byte bug from S6. (2) Long setup steps run detached with a log and a DONE marker, polled with short execs. (3) The admin dashboard is disabled through an env flag so Medusa fits in the 2 GB pay-as-you-go limit.
+- BoxLite Secrets (host proxy injects the Authorization header) kept the OpenRouter key out of the box entirely. `SSL_CERT_FILE` points httpx at the system CA store for the proxy.
+- Tunnel URLs persist after the SDK client exits, so the public URL is stable for the life of the box.
+- Cost check before deploying: the S6 hello box had `auto_stop=0` and ran for 4.6 h (≈ $0.30). Reuse next hackathon: never leave spike boxes on `auto_stop=0`.
+
 ## Retrospective (fill at the end)
 - What we would do differently:
 - Registry concepts used:
