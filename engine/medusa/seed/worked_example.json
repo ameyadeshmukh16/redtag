@@ -40,12 +40,15 @@
     }
   ],
   "declared_intent": {
-    "note": "P2 is intended to apply only when the total AFTER item discounts is >= 1500.",
+    "note": "P1: buy 2 lotions, get 1 free (up to 2 free per cart). P2: 300 off when the cart total AFTER item discounts is at least 1500.",
     "known_good_baskets": [
-      {"items": {"body-lotion": 2}, "expected_promotions": []},
-      {"items": {"body-lotion": 3}, "expected_promotions": ["P1"]},
-      {"items": {"body-lotion": 6}, "expected_promotions": ["P1", "P2"]}
+      {"name": "2 lotions, no promotion", "items": {"body-lotion": 2}, "expected_promotions": [], "expected_adjustments": {}},
+      {"name": "3 lotions, P1 only", "items": {"body-lotion": 3}, "expected_promotions": ["P1"], "expected_adjustments": {"P1": 500}},
+      {"name": "6 lotions, P1 twice + P2", "items": {"body-lotion": 6}, "expected_promotions": ["P1", "P2"], "expected_adjustments": {"P1": 1000, "P2": 300}}
     ],
-    "margin_floor": 0
-  }
+    "margin_floor": 0,
+    "reward_liabilities": {}
+  },
+  "campaign_policy": {"cap_type": "none", "usage_budget": null},
+  "bounds": {"max_units_per_sku": 6, "max_total_units": 20}
 }

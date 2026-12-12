@@ -1,0 +1,106 @@
+{
+  "subtotal": {
+    "3": {
+      "paid": 700.0,
+      "by_code": {
+        "RT-P1-B2G1-LOTION": 500.0,
+        "RT-P2-300-OFF-1500": 300.0
+      },
+      "contribution": -50.0
+    },
+    "4": {
+      "paid": 1200.0,
+      "by_code": {
+        "RT-P1-B2G1-LOTION": 500.0,
+        "RT-P2-300-OFF-1500": 300.0
+      },
+      "contribution": 200.0
+    },
+    "6": {
+      "paid": 1700.0,
+      "by_code": {
+        "RT-P1-B2G1-LOTION": 1000.0,
+        "RT-P2-300-OFF-1500": 300.0
+      },
+      "contribution": 200.0
+    }
+  },
+  "item_subtotal": {
+    "3": {
+      "paid": 700.0,
+      "by_code": {
+        "RT-P1-B2G1-LOTION": 500.0,
+        "RT-P2-300-OFF-1500": 300.0
+      },
+      "contribution": -50.0
+    },
+    "4": {
+      "paid": 1200.0,
+      "by_code": {
+        "RT-P1-B2G1-LOTION": 500.0,
+        "RT-P2-300-OFF-1500": 300.0
+      },
+      "contribution": 200.0
+    },
+    "6": {
+      "paid": 1700.0,
+      "by_code": {
+        "RT-P1-B2G1-LOTION": 1000.0,
+        "RT-P2-300-OFF-1500": 300.0
+      },
+      "contribution": 200.0
+    }
+  },
+  "item_total": {
+    "3": {
+      "paid": 700.0,
+      "by_code": {
+        "RT-P1-B2G1-LOTION": 500.0,
+        "RT-P2-300-OFF-1500": 300.0
+      },
+      "contribution": -50.0
+    },
+    "4": {
+      "paid": 1200.0,
+      "by_code": {
+        "RT-P1-B2G1-LOTION": 500.0,
+        "RT-P2-300-OFF-1500": 300.0
+      },
+      "contribution": 200.0
+    },
+    "6": {
+      "paid": 1700.0,
+      "by_code": {
+        "RT-P1-B2G1-LOTION": 1000.0,
+        "RT-P2-300-OFF-1500": 300.0
+      },
+      "contribution": 200.0
+    }
+  },
+  "total": {
+    "3": {
+      "paid": 700.0,
+      "by_code": {
+        "RT-P1-B2G1-LOTION": 500.0,
+        "RT-P2-300-OFF-1500": 300.0
+      },
+      "contribution": -50.0
+    },
+    "4": {
+      "paid": 1200.0,
+      "by_code": {
+        "RT-P1-B2G1-LOTION": 500.0,
+        "RT-P2-300-OFF-1500": 300.0
+      },
+      "contribution": 200.0
+    },
+    "6": {
+      "paid": 1700.0,
+      "by_code": {
+        "RT-P1-B2G1-LOTION": 1000.0,
+        "RT-P2-300-OFF-1500": 300.0
+      },
+      "contribution": 200.0
+    }
+  }
+}

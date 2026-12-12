@@ -23,3 +23,6 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 include = ["redtag*"]
 
+[tool.pytest.ini_options]
+markers = ["integration: needs the live local Medusa (skipped when it is down)"]
+

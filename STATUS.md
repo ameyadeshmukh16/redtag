@@ -1,7 +1,17 @@
 # STATUS
 
 **Pinned engine:** Medusa v2 **2.23.2** (all `@medusajs/*` packages pinned to 2.23.2 in `engine/medusa/app/apps/backend/package.json`), Postgres 16 (docker compose), Node 24.18, no Redis (in-memory modules).
-**Current layer:** L0 complete (all 7 spikes pass). Next: L1 vertical slice.
+**Current layer:** L1 vertical slice. Steps 1–2 done (adapter + rule model, 17 tests green incl. live Medusa).
+
+## L1 progress
+| Step | Status | Notes |
+|---|---|---|
+| 1 EngineAdapter | **done** | `redtag/adapter/base.py`, `redtag/adapter/medusa.py`: get_version (installed package.json → 2.23.2), export_config, create_cart, get_cart_totals, apply_config_change (rule batch update/create/delete, application method, status), snapshot/restore, load_promotions (only `RT-` prefix managed). Live tests: `tests/test_adapter_medusa.py` |
+| 2 Rule model | **done** | `redtag/model/rules.py`: Scenario (catalogue + costs, promotions, declared intent with expected adjustments, campaign policy, bounds), EngineConfig with SHA-256 config hash (product ids → `{product:handle}`, numbers normalised, lists sorted), intent hash, typed ConfigChange union + ChangeSet. The engine export hash equals the scenario declaration hash, and stays the same across reloads with new engine ids |
+| 3–13 | pending | |
+
+## Engine semantics learned (Medusa 2.23.2)
+- P2's cart-total rule sees the total **before** P1's buy-get discount for **all four** documented total attributes: `subtotal`, `item_subtotal`, `item_total`, `total`. 3 lotions pay 700 (−50) in every case. So switching the attribute is not a valid fix on this engine. Evidence: `evidence/probe_p2_total_attribute.json`.
 
 ## L0 spike table
 | # | Spike | Result | Notes / fallback chosen |
