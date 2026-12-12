@@ -130,8 +130,17 @@ class KnownGoodBasket(_Strict):
     )
 
 
+class Semantics(_Strict):
+    """How cart-total rules are evaluated. Declared by the merchant (intent) or learned by probes (engine)."""
+
+    threshold_basis: Literal["pre_discount", "post_item_discounts"] = Field(
+        default="pre_discount", description="Which basket total a cart-total rule compares against"
+    )
+
+
 class DeclaredIntent(_Strict):
     note: str = ""
+    semantics: Semantics = Field(default_factory=lambda: Semantics(threshold_basis="post_item_discounts"))
     known_good_baskets: list[KnownGoodBasket] = Field(default_factory=list)
     margin_floor: float = 0.0
     reward_liabilities: dict[str, float] = Field(

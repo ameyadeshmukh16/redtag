@@ -195,14 +195,65 @@ class MedusaAdapter(EngineAdapter):
             rules=[self._normalise_rule(r, id2h) for r in raw.get("rules") or []],
         )
 
+    PROBE_PREFIX = "redtag-probe-"
+
     def export_config(self) -> EngineConfig:
         id2h = {v["id"]: h for h, v in self.products(refresh=True).items()}
-        promos = [self._normalise_promotion(p, id2h) for p in self._raw_promotions()]
+        promos = [self._normalise_promotion(p, id2h) for p in self._raw_promotions()
+                  if not p["code"].startswith(self.managed_prefix + "PROBE-")]
         return EngineConfig(
             currency_code=self.currency_code,
-            catalogue=[CatalogueEntry(handle=h, sku=v["sku"], price=v["price"]) for h, v in self.products().items()],
+            catalogue=[CatalogueEntry(handle=h, sku=v["sku"], price=v["price"]) for h, v in self.products().items()
+                       if not h.startswith(self.PROBE_PREFIX)],
             promotions=promos,
         )
+
+    def ensure_probe_product(self, handle: str, price: float) -> str:
+        """A probe-only product (excluded from export_config / config hash). Returns its handle."""
+        if not handle.startswith(self.PROBE_PREFIX):
+            handle = self.PROBE_PREFIX + handle
+        if handle in self.products(refresh=True):
+            return handle
+        chans = self._a("GET", "/admin/sales-channels", params={"limit": 50})["sales_channels"]
+        sc = next((c for c in chans if c["name"] == "Default Sales Channel"), chans[0])
+        profs = self._a("GET", "/admin/shipping-profiles", params={"limit": 50})["shipping_profiles"]
+        sp = next((p for p in profs if p.get("type") == "default"), profs[0])
+        self._a("POST", "/admin/products", {
+            "title": f"RedTag probe {handle}", "handle": handle, "status": "published",
+            "options": [{"title": "Size", "values": ["Default"]}],
+            "variants": [{"title": "Default", "sku": handle.upper(), "options": {"Size": "Default"},
+                          "manage_inventory": False, "prices": [{"amount": price, "currency_code": self.currency_code}]}],
+            "sales_channels": [{"id": sc["id"]}], "shipping_profile_id": sp["id"],
+            "metadata": {"redtag_probe": True, "synthetic": True},
+        })
+        self.products(refresh=True)
+        return handle
+
+    def add_temp_promotion(self, p: Promotion) -> str:
+        """Create a probe promotion (code must start with <prefix>PROBE-). Returns its engine id."""
+        if not p.code.startswith(self.managed_prefix + "PROBE-"):
+            raise MedusaError("temporary promotions must use the PROBE- code prefix")
+        return self._a("POST", "/admin/promotions", self._create_body(p))["promotion"]["id"]
+
+    def delete_promotion(self, code: str) -> None:
+        for raw in self._raw_promotions():
+            if raw["code"] == code:
+                self._a("DELETE", f"/admin/promotions/{raw['id']}")
+
+    def create_cart_incremental(self, items: dict[str, int], config_hash: str | None = None) -> CartRun:
+        """Same basket built one unit per call (empty cart, then add-line-item calls)."""
+        prods = self.products()
+        started = utcnow()
+        log: list[EngineCall] = []
+        cart = self._s("POST", "/store/carts", {"region_id": self.region_id()}, log=log)["cart"]
+        for h, q in sorted(items.items()):
+            for _ in range(q):
+                self._s("POST", f"/store/carts/{cart['id']}/line-items",
+                        {"variant_id": prods[h]["variant_id"], "quantity": 1}, log=log)
+        receipt = self.get_cart_totals(cart["id"], log=log)
+        return CartRun(cart_id=cart["id"], items={h: q for h, q in items.items() if q > 0}, calls=log,
+                       receipt=receipt, engine_version=self.get_version().version, config_hash=config_hash,
+                       started_at=started, finished_at=utcnow())
 
     def config_hash(self) -> str:
         return self.export_config().config_hash()

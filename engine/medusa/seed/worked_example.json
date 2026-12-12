@@ -41,6 +41,7 @@
   ],
   "declared_intent": {
     "note": "P1: buy 2 lotions, get 1 free (up to 2 free per cart). P2: 300 off when the cart total AFTER item discounts is at least 1500.",
+    "semantics": {"threshold_basis": "post_item_discounts"},
     "known_good_baskets": [
       {"name": "2 lotions, no promotion", "items": {"body-lotion": 2}, "expected_promotions": [], "expected_adjustments": {}},
       {"name": "3 lotions, P1 only", "items": {"body-lotion": 3}, "expected_promotions": ["P1"], "expected_adjustments": {"P1": 500}},
