@@ -12,5 +12,9 @@ module.exports = defineConfig({
       jwtSecret: process.env.JWT_SECRET,
       cookieSecret: process.env.COOKIE_SECRET,
     }
-  }
+  },
+  // RedTag drives Medusa through its REST API only; the hosted engine box skips the admin UI to fit in 2 GB.
+  admin: {
+    disable: process.env.MEDUSA_DISABLE_ADMIN === 'true',
+  },
 })

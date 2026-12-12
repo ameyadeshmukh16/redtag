@@ -159,7 +159,8 @@ class MedusaAdapter(EngineAdapter):
                 self._version = EngineVersion(engine="medusa", version=json.loads(pkg.read_text())["version"],
                                               source=f"installed @medusajs/medusa package.json ({pkg.relative_to(ROOT) if pkg.is_relative_to(ROOT) else pkg})")
             elif env_v:
-                self._version = EngineVersion(engine="medusa", version=env_v, source="MEDUSA_VERSION env")
+                self._version = EngineVersion(engine="medusa", version=env_v,
+                                              source=os.environ.get("MEDUSA_VERSION_SOURCE", "MEDUSA_VERSION env"))
             else:
                 self._version = EngineVersion(engine="medusa", version="unknown", source="not found")
         return self._version
