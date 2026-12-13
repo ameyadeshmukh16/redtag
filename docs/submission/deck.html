@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>RedTag deck</title>
+<style>
+@page { size: 1920px 1080px; margin: 0; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: "Segoe UI", system-ui, sans-serif; color: #17171a; background: #fff; }
+.s { width: 1920px; height: 1080px; padding: 96px 120px; position: relative; overflow: hidden; page-break-after: always; background: #f6f4ef; }
+.s:last-child { page-break-after: auto; }
+.k { font-size: 26px; font-weight: 600; color: #d92b3a; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 22px; }
+h1 { font-size: 78px; line-height: 1.08; font-weight: 750; letter-spacing: -.02em; }
+h2 { font-size: 60px; line-height: 1.1; font-weight: 750; letter-spacing: -.015em; margin-bottom: 40px; }
+p, li { font-size: 32px; line-height: 1.45; color: #3a3a40; }
+ul { list-style: none; } li { padding-left: 34px; position: relative; margin-bottom: 18px; }
+li::before { content: ""; position: absolute; left: 0; top: 17px; width: 14px; height: 14px; border-radius: 3px; background: #d92b3a; }
+b { color: #17171a; }
+.foot { position: absolute; left: 120px; right: 120px; bottom: 48px; display: flex; justify-content: space-between; font-size: 22px; color: #8a8a90; }
+.logo { display: inline-flex; align-items: center; gap: 16px; font-weight: 750; font-size: 40px; }
+.tag { width: 44px; height: 44px; background: #d92b3a; clip-path: polygon(0 0, 62% 0, 100% 50%, 62% 100%, 0 100%); border-radius: 6px; }
+.two { display: grid; grid-template-columns: 640px 1fr; gap: 64px; align-items: center; }
+.shot { width: 100%; border-radius: 18px; box-shadow: 0 20px 60px rgba(0,0,0,.14); border: 1px solid #e2dfd8; }
+.flow { display: flex; gap: 18px; align-items: stretch; margin-top: 30px; }
+.box { flex: 1; background: #fff; border: 1px solid #e2dfd8; border-radius: 16px; padding: 28px 24px; }
+.box h3 { font-size: 30px; margin-bottom: 10px; } .box p { font-size: 23px; line-height: 1.4; }
+.box.r { border-color: #d92b3a; } .box.r h3 { color: #d92b3a; }
+.arrow { align-self: center; font-size: 40px; color: #b5b2aa; }
+.big { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; margin-top: 20px; }
+.m { background: #fff; border: 1px solid #e2dfd8; border-radius: 18px; padding: 36px; }
+.m .n { font-size: 72px; font-weight: 750; color: #d92b3a; line-height: 1; } .m .n.g { color: #1a7f4b; }
+.m p { font-size: 25px; margin-top: 16px; }
+.hero { background: #17171a; color: #fff; } .hero p { color: #c9c9ce; } .hero h1 { color: #fff; }
+.receipt { display: flex; gap: 40px; margin-top: 70px; }
+.rc { background: #fff; color: #17171a; border-radius: 14px; padding: 30px 40px; font-family: Consolas, monospace; font-size: 30px; min-width: 420px; }
+.rc .l { font-size: 22px; color: #77777d; font-family: "Segoe UI", sans-serif; } .rc .v { font-size: 64px; font-weight: 700; margin-top: 8px; }
+.rc.bad .v { color: #d92b3a; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 64px; }
+small { font-size: 22px; color: #8a8a90; }
+</style></head><body>
+
+<section class="s hero">
+  <div class="logo"><span class="tag"></span>RedTag</div>
+  <div style="margin-top:150px">
+    <div class="k">Agent Stack 48 · Track 01 · Specialized AI Agents</div>
+    <h1>Promotion assurance,<br>proven on the engine.</h1>
+    <p style="font-size:36px;margin-top:36px;max-width:1300px">Found on the engine. Fixed without breaking intent. Re-checked within stated bounds.</p>
+  </div>
+  <div class="receipt">
+    <div class="rc"><div class="l">What you meant</div><div class="v">₹1,000</div></div>
+    <div class="rc bad"><div class="l">What Medusa charged</div><div class="v">₹700</div></div>
+    <div class="rc bad"><div class="l">Margin per order</div><div class="v">−₹50</div></div>
+  </div>
+  <div class="foot"><span>Demonstrated on Medusa v2.23.2 · synthetic data</span><span>github.com/ameyadeshmukh16/redtag</span></div>
+</section>
+
+<section class="s">
+  <div class="k">The problem</div>
+  <h2>Every promotion is correct on its own.<br>Money leaks through the combinations.</h2>
+  <ul style="max-width:1500px">
+    <li>Promotions are configured rule by rule, but they interact: <b>evaluation order, thresholds, stacking, usage limits</b>.</li>
+    <li>Platform simulators evaluate the combinations <b>a person chooses to test</b>.</li>
+    <li>The combinations nobody thought to test are found <b>after launch</b>, in the margin report.</li>
+    <li>Example: "Buy 2 get 1" plus "₹300 off orders of ₹1,500+". Medusa checks the threshold before the free item, so 3 lotions qualify at ₹1,000 and the order loses ₹50.</li>
+  </ul>
+  <div class="foot"><span>RedTag</span><span>2</span></div>
+</section>
+
+<section class="s">
+  <div class="k">How it works</div>
+  <h2>Deterministic search finds it. Medusa proves it.<br>AI suggests. A human approves.</h2>
+  <div class="flow">
+    <div class="box"><h3>Probe</h3><p>Learn how the engine really evaluates: threshold basis, promotion order, rounding.</p></div><div class="arrow">→</div>
+    <div class="box"><h3>Search</h3><p>Bounded enumeration + a Z3 model of the promotion stage + LLM attack ideas.</p></div><div class="arrow">→</div>
+    <div class="box r"><h3>Prove</h3><p>Every candidate runs in a real Medusa cart. Only engine-confirmed losses become findings.</p></div><div class="arrow">→</div>
+    <div class="box"><h3>Fix</h3><p>LLM drafts a change. A human approves or rejects it.</p></div><div class="arrow">→</div>
+    <div class="box r"><h3>Re-check</h3><p>Failing basket, known-good baskets, full bounds sweep, Z3 re-check. Rollback on failure.</p></div><div class="arrow">→</div>
+    <div class="box"><h3>Report</h3><p>Bounded verification report: what was checked, how, and what was not.</p></div>
+  </div>
+  <p style="margin-top:56px"><b>Medusa is the only source of truth for money.</b> The LLM never decides a number.</p>
+  <div class="foot"><span>RedTag</span><span>3</span></div>
+</section>
+
+<section class="s">
+  <div class="two">
+    <div>
+      <div class="k">1 · Found on the engine</div>
+      <h2>The engine's own receipt.</h2>
+      <ul>
+        <li>Search finds the 3-lotion basket; Medusa reproduces it in a fresh cart.</li>
+        <li>Intended vs charged, with the contribution formula and the raw request and response as evidence.</li>
+        <li>Probes explain <b>why</b>: the threshold is checked before the buy-get discount.</li>
+      </ul>
+    </div>
+    <img class="shot" src="img/06_leak.png">
+  </div>
+  <div class="foot"><span>RedTag · live on BoxLite</span><span>4</span></div>
+</section>
+
+<section class="s">
+  <div class="two">
+    <div>
+      <div class="k">2 · Fixed without breaking intent</div>
+      <h2>AI suggests.<br>Medusa proves.</h2>
+      <ul>
+        <li>The LLM drafts a candidate change with a model prediction, labelled as not engine evidence.</li>
+        <li>Nothing changes until a named person approves. Rejected drafts are recorded.</li>
+        <li>On approval, RedTag applies it to Medusa and re-tests. A broken expected discount rolls it back.</li>
+      </ul>
+    </div>
+    <img class="shot" src="img/09_ai_suggestion.png">
+  </div>
+  <div class="foot"><span>RedTag</span><span>5</span></div>
+</section>
+
+<section class="s">
+  <div class="two">
+    <div>
+      <div class="k">3 · Re-checked within stated bounds</div>
+      <h2>A verdict that says<br>what it did not check.</h2>
+      <ul>
+        <li>Leaking basket ₹700 → ₹1,000. Known-good orders keep their discounts.</li>
+        <li>Every basket within bounds re-run on Medusa; Z3 finds none that lose money.</li>
+        <li>Out-of-scope classes are listed, not hidden.</li>
+      </ul>
+    </div>
+    <img class="shot" src="img/11_verdict.png">
+  </div>
+  <div class="foot"><span>RedTag</span><span>6</span></div>
+</section>
+
+<section class="s">
+  <div class="k">Measured, not claimed</div>
+  <h2>The report earns its labels.</h2>
+  <div class="big">
+    <div class="m"><div class="n g">29 / 29</div><p>Sampled model-to-engine agreement on the two-product scenario (random, boundary, adversarial). Plus 45 / 45 enumerated baskets. Every disagreement would be listed.</p></div>
+    <div class="m"><div class="n">Exhaustive*</div><p>*within the modelled subset and stated bounds. Claimed only when Z3 finds no loss <b>and</b> Medusa agrees on the replay. Otherwise labelled heuristic.</p></div>
+    <div class="m"><div class="n g">₹0</div><p>In-flight exposure: 130 carts held a 100-use code, then all checked out. Medusa allowed exactly 100. Label: expected in-flight validity (local run, 3 of 3 identical).</p></div>
+  </div>
+  <p style="margin-top:48px">The probes found that Medusa applies standard promotions by value, highest first. Our first model run disagreed (16/29); we fixed the model, not the claim.</p>
+  <div class="foot"><span>RedTag</span><span>7</span></div>
+</section>
+
+<section class="s">
+  <div class="k">Built in 48 hours</div>
+  <h2>Stack, limits, links.</h2>
+  <div class="cols">
+    <div>
+      <ul>
+        <li><b>Engine:</b> Medusa v2.23.2 + Postgres</li>
+        <li><b>Agent:</b> Python, FastAPI, Pydantic, Z3 solver</li>
+        <li><b>LLM:</b> OpenRouter (attack ideas, fix drafts)</li>
+        <li><b>Hosting:</b> two BoxLite boxes; the API key is a BoxLite Secret and never enters the box</li>
+        <li><b>Report:</b> HTML + JSON, pinned version and config hash</li>
+      </ul>
+    </div>
+    <div>
+      <ul>
+        <li>One engine; others need an adapter.</li>
+        <li>Z3 covers buy-get and standard promotions with cart-total rules; anything else is enumeration only.</li>
+        <li>Claims hold within the stated bounds and catalogue.</li>
+        <li>Synthetic scenarios; no buyer interviews yet.</li>
+      </ul>
+    </div>
+  </div>
+  <p style="margin-top:40px"><b>Live:</b> 8080-d-555850507448616c56376c4a.proxy.boxlite.ai<br><b>Code:</b> github.com/ameyadeshmukh16/redtag</p>
+  <div class="foot"><span>RedTag · Agent Stack 48</span><span>8</span></div>
+</section>
+</body></html>
