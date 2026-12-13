@@ -28,8 +28,37 @@ uvicorn redtag.api.main:app --port 8080             # UI at http://localhost:808
 ```
 CLI: `python -m redtag.scan` runs a scan; `python -m redtag.report latest` writes the bounded verification report.
 
+## How it works
+```
+ promotion config ──► probe engine semantics ──► search ──────────────► replay on Medusa ──► report
+ (Medusa admin API)   (threshold basis, order,   bounded enumeration    every finding and      bounded verification
+                       rounding, split calls)    + Z3 model             witness, fresh cart    report (HTML + JSON)
+                                                 + LLM attack ideas            │
+                                                                               ▼
+                                         AI-drafted fix ──► human approves ──► apply ──► regression
+                                                                                         (failing basket, known-good,
+                                                                                          bounds sweep, Z3 re-check;
+                                                                                          rollback on failure)
+```
+- **Medusa is the only source of truth for money.** Every number in a finding comes from a real Medusa cart.
+- **Z3 model** of the promotion stage (buy-get, then standard promotions in the order the probes learned from the engine).
+  When Z3 finds no loss-making basket and Medusa agrees on the replayed witness, the report says
+  "exhaustive within the modelled subset and stated bounds"; otherwise the result is labelled heuristic.
+- **Sampled agreement** (random, boundary, adversarial baskets) checks the model against Medusa, and every disagreement is listed.
+- **The LLM only suggests**: attack hypotheses (run on the engine, tagged "LLM idea") and fix drafts (a human approves, then they are re-checked on Medusa).
+- **In-flight test**: many carts hold a capped code at once, then all check out; results are labelled
+  expected in-flight validity / policy mismatch / enforcement failure.
+
+## Limitations
+- One engine (Medusa v2.23.2). Another platform needs its own adapter.
+- The Z3 model covers buy-get and standard promotions (each / across / order) with cart-total rules. Anything else falls back
+  to basket enumeration only, and the report says so in its coverage matrix.
+- Claims hold only within the stated quantity bounds and the scenario's catalogue.
+- The in-flight test covers the usage limit only. It was run on a local Medusa; the hosted demo does not expose it.
+- Scenarios are synthetic (a one-product worked example and a two-product scenario).
+
 ## Status
-Work in progress. See [STATUS.md](STATUS.md) for spike results and [BUILD_LESSONS.md](BUILD_LESSONS.md) for build notes.
+See [STATUS.md](STATUS.md) for layer status and spike results and [BUILD_LESSONS.md](BUILD_LESSONS.md) for build notes.
 
 ## Docs
 - [Idea brief (source of truth)](docs/idea_brief_v3_final.md)
